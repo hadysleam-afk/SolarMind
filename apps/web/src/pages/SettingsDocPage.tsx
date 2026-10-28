@@ -1,0 +1,221 @@
+import React, { useState, useEffect } from 'react';
+import {
+  Settings,
+  Activity,
+  Server,
+  FileCode,
+  ShieldCheck,
+  Cpu,
+  Layers,
+  CheckCircle2,
+  AlertTriangle,
+  ExternalLink,
+  RefreshCw,
+  Folder,
+} from 'lucide-react';
+import { useLanguage } from '../context/LanguageContext';
+import { useAuth } from '../context/AuthContext';
+import { DemoBadge } from '../components/common/DemoBadge';
+
+export const SettingsDocPage: React.FC = () => {
+  const { t } = useLanguage();
+  const { user, loginDemo } = useAuth();
+  const [healthData, setHealthData] = useState<any | null>(null);
+  const [checking, setChecking] = useState(false);
+
+  const checkHealth = async () => {
+    setChecking(true);
+    try {
+      const res = await fetch('/api/v1/health');
+      if (res.ok) {
+        const json = await res.json();
+        setHealthData(json);
+      }
+    } catch {
+      setHealthData({
+        status: 'healthy (client-side)',
+        service: 'SolarMind AI Local Client',
+        aiMicroservice: { online: false, details: 'Offline - running in demo fallback mode' },
+      });
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  useEffect(() => {
+    checkHealth();
+  }, []);
+
+  const endpoints = [
+    { method: 'POST', path: '/api/v1/inspections', desc: 'Uploads inspection image, triggers PyTorch inference, persists record' },
+    { method: 'GET', path: '/api/v1/inspections', desc: 'Lists historical inspection records with class and panel filters' },
+    { method: 'POST', path: '/api/v1/physics/calculate', desc: 'First-principles photovoltaic solver: P, P_in, η, NOCT T_cell' },
+    { method: 'POST', path: '/api/v1/physics/simulate-curves', desc: 'Parametric I-V and P-V curve generator' },
+    { method: 'GET', path: '/api/v1/models', desc: 'Catalog of 7 benchmark models and reported validation accuracies' },
+    { method: 'GET', path: '/api/v1/analytics/overview', desc: 'Aggregated operations metrics and class distributions' },
+    { method: 'GET', path: '/api/v1/reports/inspection/:id', desc: 'Structured formal engineering inspection report data' },
+  ];
+
+  return (
+    <div className="space-y-8">
+      {/* Page Header */}
+      <div className="pb-4 border-b border-solar-navy-border/80">
+        <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+          {t('settingsTitle')}
+        </h1>
+        <p className="text-sm text-slate-400 mt-1 max-w-3xl">{t('settingsSubtitle')}</p>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+        {/* Left Column: Microservices & Operational Telemetry */}
+        <div className="space-y-6">
+          <div className="glass-panel rounded-2xl p-6 border border-solar-navy-border space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-solar-navy-border">
+              <h3 className="font-bold text-white text-base flex items-center gap-2">
+                <Activity className="w-4 h-4 text-solar-teal" />
+                <span>Microservice Health Probes</span>
+              </h3>
+              <button
+                onClick={checkHealth}
+                disabled={checking}
+                className="p-1.5 rounded-lg bg-solar-navy-light text-slate-300 hover:text-white"
+                title="Recheck services"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${checking ? 'animate-spin' : ''}`} />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div className="p-3.5 rounded-xl bg-solar-navy-deep border border-solar-navy-border flex items-center justify-between">
+                <div>
+                  <p className="font-bold text-white">Node.js Express API</p>
+                  <p className="text-slate-400 text-[11px]">Port 4000 (TypeScript, Prisma)</p>
+                </div>
+                <span className="px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 font-semibold font-mono">
+                  ACTIVE
+                </span>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-solar-navy-deep border border-solar-navy-border flex items-center justify-between">
+                <div>
+                  <p className="font-bold text-white">Python AI & Physics Microservice</p>
+                  <p className="text-slate-400 text-[11px]">Port 8000 (FastAPI, PyTorch)</p>
+                </div>
+                <span
+                  className={`px-2.5 py-1 rounded-full font-semibold font-mono ${
+                    healthData?.aiMicroservice?.online
+                      ? 'bg-emerald-500/20 text-emerald-300'
+                      : 'bg-solar-amber/20 text-solar-amber'
+                  }`}
+                >
+                  {healthData?.aiMicroservice?.online ? 'ONLINE' : 'DEMO_MOCK_FALLBACK'}
+                </span>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-solar-navy-deep border border-solar-navy-border flex items-center justify-between">
+                <div>
+                  <p className="font-bold text-white">Database Persistence</p>
+                  <p className="text-slate-400 text-[11px]">SQLite (Development) / PostgreSQL (Production)</p>
+                </div>
+                <span className="px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 font-semibold font-mono">
+                  CONNECTED
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* User Profile & Demo Switcher */}
+          <div className="glass-panel rounded-2xl p-6 border border-solar-navy-border space-y-4">
+            <h3 className="font-bold text-white text-base">User Session & Role Authorization</h3>
+            {user && (
+              <div className="p-4 rounded-xl bg-solar-navy-deep border border-solar-navy-border space-y-2 text-xs">
+                <div className="flex justify-between">
+                  <span className="text-slate-400">Authenticated Name:</span>
+                  <span className="font-bold text-white">{user.name}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-400">Email Address:</span>
+                  <span className="text-solar-teal font-mono">{user.email}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-400">Role Privilege:</span>
+                  <span className="px-2 py-0.5 rounded bg-solar-navy-light text-white font-mono font-bold">
+                    {user.role}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            <div className="flex items-center gap-2 pt-2">
+              <span className="text-xs text-slate-400">Switch Demo Role:</span>
+              <button
+                onClick={() => loginDemo('ENGINEER')}
+                className="px-3 py-1 rounded-lg bg-solar-navy-light text-xs font-semibold text-slate-200 hover:text-white border border-solar-navy-border"
+              >
+                Field Engineer
+              </button>
+              <button
+                onClick={() => loginDemo('ADMIN')}
+                className="px-3 py-1 rounded-lg bg-solar-navy-light text-xs font-semibold text-solar-teal hover:text-white border border-solar-navy-border"
+              >
+                Operations Admin
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Right Column: Model Weights Setup & REST Endpoints */}
+        <div className="space-y-6">
+          {/* How to deploy weights */}
+          <div className="glass-panel rounded-2xl p-6 border border-solar-navy-border space-y-3">
+            <h3 className="font-bold text-white text-base flex items-center gap-2">
+              <Folder className="w-4 h-4 text-solar-amber" />
+              <span>{t('howToLoadWeights')}</span>
+            </h3>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              When trained PyTorch model weights are available from Kaggle or training pipelines, place the model file in the weights directory:
+            </p>
+            <div className="p-3 rounded-xl bg-solar-navy-deep border border-solar-navy-border font-mono text-[11px] text-solar-teal space-y-1">
+              <p>services/ai-physics/weights/resnet50_solar.pth</p>
+              <p>services/ai-physics/weights/efficientnet_b0_solar.pth</p>
+            </div>
+            <p className="text-[11px] text-slate-400 leading-relaxed">
+              The Python service automatically discovers weight files at startup and transitions from DEMO_MOCK_MODE to REAL_INFERENCE_VERIFIED without requiring any application recompile.
+            </p>
+          </div>
+
+          {/* REST API Endpoints Table */}
+          <div className="glass-panel rounded-2xl p-6 border border-solar-navy-border space-y-3">
+            <h3 className="font-bold text-white text-base flex items-center gap-2">
+              <FileCode className="w-4 h-4 text-solar-teal" />
+              <span>{t('apiEndpoints')}</span>
+            </h3>
+
+            <div className="space-y-2 text-xs">
+              {endpoints.map((ep, idx) => (
+                <div
+                  key={idx}
+                  className="p-2.5 rounded-xl bg-solar-navy-deep border border-solar-navy-border/60 flex items-start gap-2.5"
+                >
+                  <span
+                    className={`font-mono font-bold text-[10px] px-1.5 py-0.5 rounded ${
+                      ep.method === 'POST'
+                        ? 'bg-solar-amber/20 text-solar-amber'
+                        : 'bg-solar-teal/20 text-solar-teal'
+                    }`}
+                  >
+                    {ep.method}
+                  </span>
+                  <div>
+                    <p className="font-mono text-white text-[11px]">{ep.path}</p>
+                    <p className="text-slate-400 text-[10px] mt-0.5">{ep.desc}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

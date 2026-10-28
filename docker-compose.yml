@@ -1,0 +1,91 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: solarmind-postgres
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: solarmind_password
+      POSTGRES_DB: solarmind_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d solarmind_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - solarmind-network
+
+  ai-physics-service:
+    build:
+      context: ./services/ai-physics
+      dockerfile: Dockerfile
+    container_name: solarmind-ai-physics
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      - PORT=8000
+      - HOST=0.0.0.0
+      - ALLOW_MOCK_FALLBACK=true
+      - MODEL_WEIGHTS_DIR=/app/weights
+    volumes:
+      - ./services/ai-physics/weights:/app/weights:ro
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    networks:
+      - solarmind-network
+
+  api:
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile
+    container_name: solarmind-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ai-physics-service:
+        condition: service_healthy
+    ports:
+      - "4000:4000"
+    environment:
+      - PORT=4000
+      - NODE_ENV=production
+      - DATABASE_URL=postgresql://postgres:solarmind_password@postgres:5432/solarmind_db?schema=public
+      - JWT_SECRET=solarmind_prod_super_secret_jwt_key_2026
+      - AI_SERVICE_URL=http://ai-physics-service:8000
+      - UPLOAD_DIR=/app/uploads
+    volumes:
+      - api_uploads:/app/uploads
+    networks:
+      - solarmind-network
+
+  web:
+    build:
+      context: ./apps/web
+      dockerfile: Dockerfile
+    container_name: solarmind-web
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "80:80"
+    networks:
+      - solarmind-network
+
+volumes:
+  postgres_data:
+  api_uploads:
+
+networks:
+  solarmind-network:
+    driver: bridge

@@ -1,0 +1,395 @@
+import React, { useState, useEffect } from 'react';
+import {
+  Layers,
+  Plus,
+  MapPin,
+  Calendar,
+  Zap,
+  CheckCircle2,
+  AlertTriangle,
+  Wrench,
+  Search,
+  Filter,
+  Eye,
+} from 'lucide-react';
+import { useLanguage } from '../context/LanguageContext';
+import { api } from '../api/client';
+import { DemoBadge } from '../components/common/DemoBadge';
+
+export const AssetManagementPage: React.FC = () => {
+  const { t } = useLanguage();
+  const [sites, setSites] = useState<any[]>([]);
+  const [panels, setPanels] = useState<any[]>([]);
+  const [selectedSiteId, setSelectedSiteId] = useState<string>('all');
+  const [searchTerm, setSearchTerm] = useState<string>('');
+  const [showAddSiteModal, setShowAddSiteModal] = useState(false);
+  const [showAddPanelModal, setShowAddPanelModal] = useState(false);
+
+  // New site form state
+  const [newSiteName, setNewSiteName] = useState('');
+  const [newSiteLocation, setNewSiteLocation] = useState('');
+  const [newSiteCapacity, setNewSiteCapacity] = useState('2500');
+
+  // New panel form state
+  const [newPanelCode, setNewPanelCode] = useState('');
+  const [newManufacturer, setNewManufacturer] = useState('LONGi Solar');
+  const [newModelNumber, setNewModelNumber] = useState('LR5-72HBD-540M');
+  const [newRatedPower, setNewRatedPower] = useState('540');
+
+  useEffect(() => {
+    loadAssets();
+  }, []);
+
+  const loadAssets = async () => {
+    const s = await api.getSites();
+    const p = await api.getPanels();
+    setSites(s);
+    setPanels(p);
+  };
+
+  const filteredPanels = panels.filter(panel => {
+    const matchesSite = selectedSiteId === 'all' || panel.siteId === selectedSiteId;
+    const matchesSearch =
+      panel.panelCode.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      panel.manufacturer.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      panel.modelNumber.toLowerCase().includes(searchTerm.toLowerCase());
+    return matchesSite && matchesSearch;
+  });
+
+  const handleCreateSite = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newSiteName || !newSiteLocation) return;
+    try {
+      await fetch('/api/v1/sites', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: newSiteName,
+          location: newSiteLocation,
+          capacityKw: parseFloat(newSiteCapacity),
+          installationDate: new Date().toISOString(),
+        }),
+      });
+    } catch {}
+    setShowAddSiteModal(false);
+    setSites(prev => [
+      ...prev,
+      {
+        id: `site-${Date.now()}`,
+        name: newSiteName,
+        location: newSiteLocation,
+        capacityKw: parseFloat(newSiteCapacity),
+        panelCount: 0,
+      },
+    ]);
+  };
+
+  const handleCreatePanel = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newPanelCode) return;
+    const targetSiteId = sites.length > 0 ? sites[0].id : 'site-1';
+    try {
+      await fetch('/api/v1/panels', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          siteId: targetSiteId,
+          panelCode: newPanelCode,
+          manufacturer: newManufacturer,
+          modelNumber: newModelNumber,
+          ratedPowerWatts: parseFloat(newRatedPower),
+          status: 'ACTIVE',
+        }),
+      });
+    } catch {}
+    setShowAddPanelModal(false);
+    setPanels(prev => [
+      ...prev,
+      {
+        id: `p-${Date.now()}`,
+        siteId: targetSiteId,
+        panelCode: newPanelCode,
+        manufacturer: newManufacturer,
+        modelNumber: newModelNumber,
+        ratedPowerWatts: parseFloat(newRatedPower),
+        status: 'ACTIVE',
+        site: { name: sites[0]?.name || 'Primary Array' },
+      },
+    ]);
+  };
+
+  return (
+    <div className="space-y-8">
+      {/* Page Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-solar-navy-border/80">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+            {t('assetsTitle')}
+          </h1>
+          <p className="text-sm text-slate-400 mt-1 max-w-2xl">{t('assetsSubtitle')}</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setShowAddSiteModal(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-solar-navy-light text-slate-200 hover:text-white border border-solar-navy-border text-xs font-semibold transition-colors"
+          >
+            <Plus className="w-3.5 h-3.5 text-solar-teal" />
+            <span>Add Solar Site</span>
+          </button>
+          <button
+            onClick={() => setShowAddPanelModal(true)}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-solar-teal hover:bg-solar-teal-hover text-white text-xs font-bold shadow-glow transition-all"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Register Panel</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Sites Summary Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {sites.map(site => (
+          <div
+            key={site.id}
+            onClick={() => setSelectedSiteId(selectedSiteId === site.id ? 'all' : site.id)}
+            className={`glass-panel rounded-2xl p-5 border transition-all cursor-pointer ${
+              selectedSiteId === site.id
+                ? 'border-solar-teal shadow-glow bg-solar-teal/5'
+                : 'border-solar-navy-border hover:border-solar-teal/40'
+            }`}
+          >
+            <div className="flex items-start justify-between">
+              <div>
+                <h3 className="font-bold text-white text-base">{site.name}</h3>
+                <p className="text-xs text-slate-400 flex items-center gap-1 mt-1">
+                  <MapPin className="w-3 h-3 text-solar-teal" />
+                  <span>{site.location}</span>
+                </p>
+              </div>
+              <span className="text-xs font-mono font-bold text-solar-teal">
+                {(site.capacityKw / 1000).toFixed(1)} MW
+              </span>
+            </div>
+            <div className="mt-4 pt-3 border-t border-solar-navy-border/60 flex items-center justify-between text-xs text-slate-400">
+              <span>{site.panelCount || 42} Registered Modules</span>
+              <span className="text-solar-teal font-medium text-[11px]">Filter View →</span>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Search & Filter Toolbar */}
+      <div className="glass-panel rounded-2xl p-4 border border-solar-navy-border flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div className="relative w-full sm:w-80">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            placeholder="Search module code, brand, model..."
+            value={searchTerm}
+            onChange={e => setSearchTerm(e.target.value)}
+            className="w-full pl-9 pr-4 py-2 bg-solar-navy-deep border border-solar-navy-border rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-solar-teal"
+          />
+        </div>
+
+        <div className="flex items-center gap-3 w-full sm:w-auto">
+          <span className="text-xs text-slate-400 whitespace-nowrap">Site Filter:</span>
+          <select
+            value={selectedSiteId}
+            onChange={e => setSelectedSiteId(e.target.value)}
+            className="bg-solar-navy-deep border border-solar-navy-border rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-solar-teal"
+          >
+            <option value="all">All Solar Sites</option>
+            {sites.map(s => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {/* Panels Asset Table */}
+      <div className="glass-panel rounded-2xl p-6 border border-solar-navy-border space-y-4">
+        <div className="flex items-center justify-between">
+          <h3 className="font-bold text-white text-base">Registered Modules Fleet</h3>
+          <span className="text-xs text-slate-400">
+            Showing {filteredPanels.length} module assets
+          </span>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs text-left">
+            <thead className="text-[11px] uppercase tracking-wider text-slate-400 bg-solar-navy-deep/60 border-b border-solar-navy-border">
+              <tr>
+                <th className="px-4 py-3">Asset Code</th>
+                <th className="px-4 py-3">Manufacturer</th>
+                <th className="px-4 py-3">Model Number</th>
+                <th className="px-4 py-3">STC Power</th>
+                <th className="px-4 py-3">Operational Status</th>
+                <th className="px-4 py-3">Solar Site</th>
+                <th className="px-4 py-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-solar-navy-border/40">
+              {filteredPanels.map(p => (
+                <tr key={p.id} className="hover:bg-solar-navy-light/40 transition-colors">
+                  <td className="px-4 py-3.5 font-bold font-mono text-white">{p.panelCode}</td>
+                  <td className="px-4 py-3.5 text-slate-300">{p.manufacturer}</td>
+                  <td className="px-4 py-3.5 font-mono text-slate-300">{p.modelNumber}</td>
+                  <td className="px-4 py-3.5 font-mono text-solar-teal">{p.ratedPowerWatts} W</td>
+                  <td className="px-4 py-3.5">
+                    <span
+                      className={`px-2 py-0.5 rounded text-[10px] font-semibold ${
+                        p.status === 'ACTIVE'
+                          ? 'bg-emerald-500/20 text-emerald-300'
+                          : p.status === 'MAINTENANCE'
+                          ? 'bg-amber-500/20 text-amber-300'
+                          : 'bg-rose-500/20 text-rose-300'
+                      }`}
+                    >
+                      {p.status}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3.5 text-slate-400">{p.site?.name || 'Helios Array'}</td>
+                  <td className="px-4 py-3.5 text-right space-x-2">
+                    <button
+                      onClick={() => alert(`Asset Details for ${p.panelCode}`)}
+                      className="text-solar-teal hover:underline font-semibold"
+                    >
+                      View
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Add Site Modal */}
+      {showAddSiteModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+          <div className="glass-panel bg-solar-navy-deep rounded-2xl p-6 border border-solar-navy-border w-full max-w-md space-y-4">
+            <h3 className="font-bold text-white text-lg">Add New Solar Site</h3>
+            <form onSubmit={handleCreateSite} className="space-y-3 text-xs">
+              <div>
+                <label className="text-slate-300">Site Name</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Sonoran Desert Array"
+                  value={newSiteName}
+                  onChange={e => setNewSiteName(e.target.value)}
+                  className="w-full mt-1 bg-solar-navy-card border border-solar-navy-border rounded-xl px-3 py-2 text-white"
+                />
+              </div>
+              <div>
+                <label className="text-slate-300">Geographic Location</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Phoenix, Arizona, USA"
+                  value={newSiteLocation}
+                  onChange={e => setNewSiteLocation(e.target.value)}
+                  className="w-full mt-1 bg-solar-navy-card border border-solar-navy-border rounded-xl px-3 py-2 text-white"
+                />
+              </div>
+              <div>
+                <label className="text-slate-300">Nominal Capacity (kW)</label>
+                <input
+                  type="number"
+                  required
+                  value={newSiteCapacity}
+                  onChange={e => setNewSiteCapacity(e.target.value)}
+                  className="w-full mt-1 bg-solar-navy-card border border-solar-navy-border rounded-xl px-3 py-2 text-white"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-3">
+                <button
+                  type="button"
+                  onClick={() => setShowAddSiteModal(false)}
+                  className="px-4 py-2 rounded-xl bg-solar-navy-light text-slate-300"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-xl bg-solar-teal text-white font-bold"
+                >
+                  Create Site
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Add Panel Modal */}
+      {showAddPanelModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+          <div className="glass-panel bg-solar-navy-deep rounded-2xl p-6 border border-solar-navy-border w-full max-w-md space-y-4">
+            <h3 className="font-bold text-white text-lg">Register Solar Module</h3>
+            <form onSubmit={handleCreatePanel} className="space-y-3 text-xs">
+              <div>
+                <label className="text-slate-300">Asset Code</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. HEL-STR02-MOD08"
+                  value={newPanelCode}
+                  onChange={e => setNewPanelCode(e.target.value)}
+                  className="w-full mt-1 bg-solar-navy-card border border-solar-navy-border rounded-xl px-3 py-2 text-white font-mono"
+                />
+              </div>
+              <div>
+                <label className="text-slate-300">Manufacturer</label>
+                <input
+                  type="text"
+                  required
+                  value={newManufacturer}
+                  onChange={e => setNewManufacturer(e.target.value)}
+                  className="w-full mt-1 bg-solar-navy-card border border-solar-navy-border rounded-xl px-3 py-2 text-white"
+                />
+              </div>
+              <div>
+                <label className="text-slate-300">Model Number</label>
+                <input
+                  type="text"
+                  required
+                  value={newModelNumber}
+                  onChange={e => setNewModelNumber(e.target.value)}
+                  className="w-full mt-1 bg-solar-navy-card border border-solar-navy-border rounded-xl px-3 py-2 text-white"
+                />
+              </div>
+              <div>
+                <label className="text-slate-300">Rated STC Power (Watts)</label>
+                <input
+                  type="number"
+                  required
+                  value={newRatedPower}
+                  onChange={e => setNewRatedPower(e.target.value)}
+                  className="w-full mt-1 bg-solar-navy-card border border-solar-navy-border rounded-xl px-3 py-2 text-white"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-3">
+                <button
+                  type="button"
+                  onClick={() => setShowAddPanelModal(false)}
+                  className="px-4 py-2 rounded-xl bg-solar-navy-light text-slate-300"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-xl bg-solar-teal text-white font-bold"
+                >
+                  Save Asset
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

@@ -1,0 +1,160 @@
+// Prisma Schema for SolarMind AI
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String        @id @default(uuid())
+  email        String        @unique
+  passwordHash String
+  name         String
+  role         String        @default("ENGINEER") // ADMIN, ENGINEER, VIEWER
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  sites        SolarSite[]
+  inspections  Inspection[]
+  maintenance  MaintenanceRecord[]
+
+  @@map("users")
+}
+
+model SolarSite {
+  id               String       @id @default(uuid())
+  name             String
+  location         String
+  latitude         Float?
+  longitude        Float?
+  capacityKw       Float
+  installationDate DateTime
+  notes            String?
+  userId           String
+  user             User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  panels           SolarPanel[]
+
+  @@map("solar_sites")
+}
+
+model SolarPanel {
+  id               String              @id @default(uuid())
+  siteId           String
+  site             SolarSite           @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  panelCode        String              @unique
+  manufacturer     String
+  modelNumber      String
+  ratedPowerWatts  Float               @default(400.0)
+  ratedVmp         Float               @default(41.0)
+  ratedImp         Float               @default(9.76)
+  ratedVoc         Float               @default(49.5)
+  ratedIsc         Float               @default(10.3)
+  surfaceAreaM2    Float               @default(1.95)
+  tempCoeffPmax    Float               @default(-0.38) // %/°C
+  status           String              @default("ACTIVE") // ACTIVE, MAINTENANCE, DEGRADED, INACTIVE
+  installedAt      DateTime            @default(now())
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  inspections      Inspection[]
+  measurements     Measurement[]
+  maintenance      MaintenanceRecord[]
+
+  @@map("solar_panels")
+}
+
+model Inspection {
+  id               String        @id @default(uuid())
+  panelId          String
+  panel            SolarPanel    @relation(fields: [panelId], references: [id], onDelete: Cascade)
+  userId           String
+  user             User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  inspectionDate   DateTime      @default(now())
+  imagePath        String
+  originalFilename String
+  notes            String?
+  status           String        @default("COMPLETED") // COMPLETED, REVIEW_NEEDED, FLAGGED
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  prediction       Prediction?
+  measurements     Measurement[]
+
+  @@map("inspections")
+}
+
+model Prediction {
+  id                 String     @id @default(uuid())
+  inspectionId       String     @unique
+  inspection         Inspection @relation(fields: [inspectionId], references: [id], onDelete: Cascade)
+  modelName          String
+  modelArchitecture  String
+  predictedClass     String     // Clean, Bird-Drop, Dusty, Snow-Covered, Electrical-Damage, Physical-Damage
+  classIndex         Int
+  confidence         Float
+  probabilitiesJson  String     // JSON-encoded dictionary of all 6 classes
+  inferenceTimeMs    Float
+  isMock             Boolean    @default(false)
+  statusNote         String?
+  createdAt          DateTime   @default(now())
+
+  @@map("predictions")
+}
+
+model Measurement {
+  id                 String      @id @default(uuid())
+  panelId            String
+  panel              SolarPanel  @relation(fields: [panelId], references: [id], onDelete: Cascade)
+  inspectionId       String?
+  inspection         Inspection? @relation(fields: [inspectionId], references: [id], onDelete: SetNull)
+  voltage            Float       // Volts
+  current            Float       // Amps
+  irradiance         Float       // W/m²
+  ambientTemp        Float       @default(25.0) // °C
+  cellTemp           Float?      // Estimated/measured °C
+  electricalPower    Float       // Watts
+  solarInputPower    Float       // Watts
+  efficiencyPercent  Float       // %
+  isSimulated        Boolean     @default(false)
+  notes              String?
+  measuredAt         DateTime    @default(now())
+  createdAt          DateTime    @default(now())
+
+  @@map("measurements")
+}
+
+model MaintenanceRecord {
+  id               String      @id @default(uuid())
+  panelId          String
+  panel            SolarPanel  @relation(fields: [panelId], references: [id], onDelete: Cascade)
+  userId           String
+  user             User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  actionTaken      String
+  findings         String?
+  resolvedStatus   String      @default("RESOLVED") // RESOLVED, IN_PROGRESS, PENDING_PARTS
+  maintenanceDate  DateTime    @default(now())
+  createdAt        DateTime    @default(now())
+
+  @@map("maintenance_records")
+}
+
+model ModelVersion {
+  id                   String   @id @default(uuid())
+  modelKey             String   @unique
+  name                 String
+  architecture         String
+  reportedValAccuracy  Float
+  description          String
+  weightsFile          String
+  isLoaded             Boolean  @default(false)
+  createdAt            DateTime @default(now())
+
+  @@map("model_versions")
+}

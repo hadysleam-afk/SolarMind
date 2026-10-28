@@ -1,0 +1,221 @@
+import React, { useState, useEffect } from 'react';
+import {
+  Cpu,
+  BarChart2,
+  FileCode,
+  ExternalLink,
+  ShieldAlert,
+  CheckCircle2,
+  AlertTriangle,
+  Info,
+  Layers,
+} from 'lucide-react';
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip,
+  ResponsiveContainer,
+  Cell,
+} from 'recharts';
+import { useLanguage } from '../context/LanguageContext';
+import { api, ModelBenchmark } from '../api/client';
+import { DemoBadge } from '../components/common/DemoBadge';
+
+export const ModelLabPage: React.FC = () => {
+  const { t } = useLanguage();
+  const [models, setModels] = useState<ModelBenchmark[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [selectedModel, setSelectedModel] = useState<ModelBenchmark | null>(null);
+
+  useEffect(() => {
+    api.getModels().then(data => {
+      setModels(data);
+      if (data.length > 0) {
+        setSelectedModel(data[0]);
+      }
+      setLoading(false);
+    });
+  }, []);
+
+  const chartData = models.map(m => ({
+    name: m.name.replace('Fine-Tuned ', '').replace('Tuned ', ''),
+    accuracy: m.reportedValAccuracy,
+    key: m.key,
+  }));
+
+  return (
+    <div className="space-y-8">
+      {/* Page Header */}
+      <div className="pb-4 border-b border-solar-navy-border/80">
+        <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+          {t('modelLabTitle')}
+        </h1>
+        <p className="text-sm text-slate-400 mt-1 max-w-3xl">{t('modelLabSubtitle')}</p>
+      </div>
+
+      {/* Dataset Context Banner */}
+      <div className="p-4 rounded-2xl bg-solar-navy-card border border-solar-navy-border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <span className="font-bold text-white text-sm">Evaluation Dataset:</span>
+            <span className="text-solar-teal text-xs font-semibold">
+              Solar Panel Images Clean and Faulty Images (Kaggle)
+            </span>
+          </div>
+          <p className="text-xs text-slate-400 leading-relaxed max-w-2xl">
+            {t('benchmarkNote')}
+          </p>
+        </div>
+        <a
+          href="https://www.kaggle.com/code/alasaar/notebook6e9dbe5991"
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-solar-teal/15 text-solar-teal hover:bg-solar-teal/25 border border-solar-teal/30 text-xs font-bold transition-colors shrink-0"
+        >
+          <FileCode className="w-3.5 h-3.5" />
+          <span>Open Kaggle Research Code</span>
+          <ExternalLink className="w-3 h-3" />
+        </a>
+      </div>
+
+      {/* Accuracy Comparison Bar Chart */}
+      <div className="glass-panel rounded-2xl p-6 border border-solar-navy-border space-y-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="font-bold text-white text-base">Reported Validation Accuracy Comparison</h3>
+            <p className="text-xs text-slate-400 mt-0.5">
+              Empirical validation split performance across deep learning, ensemble, and classical ML baselines
+            </p>
+          </div>
+          <DemoBadge type="verified" />
+        </div>
+
+        <div className="h-72 w-full pt-4">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={chartData} margin={{ top: 10, right: 10, left: -10, bottom: 25 }}>
+              <XAxis
+                dataKey="name"
+                tick={{ fill: '#94A3B8', fontSize: 11 }}
+                interval={0}
+                angle={-12}
+                textAnchor="end"
+              />
+              <YAxis
+                domain={[0, 100]}
+                tick={{ fill: '#94A3B8', fontSize: 11 }}
+                unit="%"
+              />
+              <Tooltip
+                contentStyle={{
+                  backgroundColor: '#092328',
+                  borderColor: '#174852',
+                  borderRadius: '8px',
+                  color: '#FFF',
+                  fontSize: '12px',
+                }}
+                formatter={(val: any) => [`${val}%`, 'Reported Val Accuracy']}
+              />
+              <Bar dataKey="accuracy" radius={[6, 6, 0, 0]}>
+                {chartData.map((entry, index) => (
+                  <Cell
+                    key={`cell-${index}`}
+                    fill={
+                      entry.accuracy > 90
+                        ? '#1AAE9F'
+                        : entry.accuracy > 80
+                        ? '#06B6D4'
+                        : entry.accuracy > 65
+                        ? '#F59E0B'
+                        : '#EF4444'
+                    }
+                  />
+                ))}
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      </div>
+
+      {/* Model Cards Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        {models.map(m => {
+          const isSelected = selectedModel?.key === m.key;
+          return (
+            <div
+              key={m.key}
+              onClick={() => setSelectedModel(m)}
+              className={`glass-panel rounded-2xl p-5 border transition-all cursor-pointer ${
+                isSelected
+                  ? 'border-solar-teal shadow-glow bg-solar-teal/5'
+                  : 'border-solar-navy-border hover:border-solar-teal/40'
+              }`}
+            >
+              <div className="flex items-start justify-between pb-3 border-b border-solar-navy-border/60">
+                <div>
+                  <h4 className="font-bold text-white text-base leading-snug">{m.name}</h4>
+                  <p className="text-[11px] font-mono text-solar-teal mt-0.5">{m.architecture}</p>
+                </div>
+                <div className="text-right">
+                  <span className="text-lg font-extrabold text-white font-mono">
+                    {m.reportedValAccuracy}%
+                  </span>
+                  <p className="text-[9px] text-slate-400">Val. Acc</p>
+                </div>
+              </div>
+
+              <div className="mt-3 space-y-2 text-xs">
+                <p className="text-slate-300 leading-relaxed text-[11px]">{m.description}</p>
+                <div className="grid grid-cols-2 gap-2 pt-2 border-t border-solar-navy-border/40 text-[10px]">
+                  <div>
+                    <span className="text-slate-400">Resolution:</span>
+                    <p className="font-mono text-white">{m.inputResolution}</p>
+                  </div>
+                  <div>
+                    <span className="text-slate-400">Weights File:</span>
+                    <p className="font-mono text-slate-300 truncate">{m.weightsFile}</p>
+                  </div>
+                </div>
+
+                <div className="pt-2 text-[10px]">
+                  <span className="text-solar-teal font-semibold">Strengths: </span>
+                  <span className="text-slate-300">{m.strengths}</span>
+                </div>
+                <div className="text-[10px]">
+                  <span className="text-solar-amber font-semibold">Limitations: </span>
+                  <span className="text-slate-400">{m.limitations}</span>
+                </div>
+              </div>
+
+              <div className="mt-4 pt-3 border-t border-solar-navy-border/60 flex items-center justify-between text-[11px]">
+                <span className="text-slate-400">Runtime Status:</span>
+                <span
+                  className={`font-semibold px-2 py-0.5 rounded ${
+                    m.weightsPresent
+                      ? 'bg-emerald-500/20 text-emerald-300'
+                      : 'bg-solar-amber/20 text-solar-amber'
+                  }`}
+                >
+                  {m.weightsPresent ? 'Real Weights Loaded' : 'Mock Demo Provider'}
+                </span>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Honest Scientific Evaluation Note */}
+      <div className="p-4 rounded-2xl bg-solar-navy-card border border-solar-navy-border space-y-2 text-xs">
+        <h4 className="font-bold text-white flex items-center gap-2">
+          <Info className="w-4 h-4 text-solar-teal" />
+          <span>Evaluation Metric Integrity Notice</span>
+        </h4>
+        <p className="text-slate-400 leading-relaxed">
+          The figures presented above reflect the empirical validation split accuracies reported in the author’s experimental exploration notebook on Kaggle.
+          In accordance with strict scientific software engineering ethics, precision, recall, and confusion matrix values are not fabricated when unverified on independent test splits.
+        </p>
+      </div>
+    </div>
+  );
+};

@@ -1,0 +1,287 @@
+import { Router, Response, NextFunction } from 'express';
+import multer from 'multer';
+import path from 'path';
+import fs from 'fs';
+import { prisma } from '../lib/prisma';
+import { authenticate, optionalAuthenticate, AuthRequest } from '../middleware/auth';
+import { aiService } from '../services/aiService';
+
+const router = Router();
+
+const UPLOAD_DIR = process.env.UPLOAD_DIR || './uploads';
+if (!fs.existsSync(UPLOAD_DIR)) {
+  fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+}
+
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    cb(null, UPLOAD_DIR);
+  },
+  filename: (req, file, cb) => {
+    const uniqueSuffix = `${Date.now()}-${Math.round(Math.random() * 1e9)}`;
+    const ext = path.extname(file.originalname).toLowerCase() || '.jpg';
+    cb(null, `inspection-${uniqueSuffix}${ext}`);
+  },
+});
+
+const upload = multer({
+  storage,
+  limits: { fileSize: 10 * 1024 * 1024 }, // 10MB
+  fileFilter: (req, file, cb) => {
+    const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/bmp'];
+    if (allowed.includes(file.mimetype)) {
+      cb(null, true);
+    } else {
+      cb(new Error(`Unsupported file type: ${file.mimetype}. Only JPEG, PNG, WEBP, and BMP are supported.`));
+    }
+  },
+});
+
+// POST /api/v1/inspections
+// Uploads image, triggers AI inference, performs physical calculations if sensor values provided, persists record
+router.post(
+  '/',
+  optionalAuthenticate,
+  upload.single('image'),
+  async (req: AuthRequest, res: Response, next: NextFunction) => {
+    try {
+      if (!req.file) {
+        return res.status(400).json({ success: false, error: 'No image file uploaded' });
+      }
+
+      const { panelId, modelName = 'resnet50', notes, voltage, current, irradiance, ambientTemp } = req.body;
+
+      if (!panelId) {
+        // Clean up file if validation fails
+        fs.unlinkSync(req.file.path);
+        return res.status(400).json({ success: false, error: 'Target panelId is required' });
+      }
+
+      const panel = await prisma.solarPanel.findUnique({
+        where: { id: panelId },
+        include: { site: true },
+      });
+
+      if (!panel) {
+        fs.unlinkSync(req.file.path);
+        return res.status(404).json({ success: false, error: 'Specified panel does not exist' });
+      }
+
+      // Default demo user if not authenticated
+      let userId = req.user?.id;
+      if (!userId) {
+        const firstUser = await prisma.user.findFirst();
+        userId = firstUser ? firstUser.id : 'anonymous-engineer';
+      }
+
+      // 1. Run inference via AI service client
+      const predictionResponse = await aiService.predict(req.file.path, modelName);
+
+      // Determine inspection review status based on prediction
+      let inspectionStatus = 'COMPLETED';
+      if (['Electrical-Damage', 'Physical-Damage'].includes(predictionResponse.predicted_class)) {
+        inspectionStatus = 'FLAGGED';
+      } else if (['Bird-Drop', 'Dusty', 'Snow-Covered'].includes(predictionResponse.predicted_class)) {
+        inspectionStatus = 'REVIEW_NEEDED';
+      }
+
+      // 2. Persist Inspection
+      const inspection = await prisma.inspection.create({
+        data: {
+          panelId: panel.id,
+          userId,
+          imagePath: `/uploads/${req.file.filename}`,
+          originalFilename: req.file.originalname,
+          notes: notes || undefined,
+          status: inspectionStatus,
+        },
+      });
+
+      // 3. Persist Prediction
+      const prediction = await prisma.prediction.create({
+        data: {
+          inspectionId: inspection.id,
+          modelName: predictionResponse.model_name,
+          modelArchitecture: predictionResponse.model_architecture,
+          predictedClass: predictionResponse.predicted_class,
+          classIndex: predictionResponse.class_index,
+          confidence: predictionResponse.confidence,
+          probabilitiesJson: JSON.stringify(predictionResponse.probabilities),
+          inferenceTimeMs: predictionResponse.inference_time_ms,
+          isMock: predictionResponse.is_mock,
+          statusNote: predictionResponse.status,
+        },
+      });
+
+      // 4. If sensor measurements provided, run physics calculations and persist
+      let measurement = null;
+      let physicsResult = null;
+
+      const v = voltage ? parseFloat(voltage) : undefined;
+      const i = current ? parseFloat(current) : undefined;
+      const g = irradiance ? parseFloat(irradiance) : undefined;
+      const t = ambientTemp ? parseFloat(ambientTemp) : 25.0;
+
+      if (v !== undefined && i !== undefined && g !== undefined && g > 0) {
+        physicsResult = await aiService.calculatePhysics({
+          voltage: v,
+          current: i,
+          irradiance: g,
+          panel_area: panel.surfaceAreaM2,
+          ambient_temp: t,
+          temp_coefficient: panel.tempCoeffPmax,
+        });
+
+        measurement = await prisma.measurement.create({
+          data: {
+            panelId: panel.id,
+            inspectionId: inspection.id,
+            voltage: v,
+            current: i,
+            irradiance: g,
+            ambientTemp: t,
+            cellTemp: physicsResult.cell_temperature_celsius,
+            electricalPower: physicsResult.electrical_power_watts,
+            solarInputPower: physicsResult.solar_input_power_watts,
+            efficiencyPercent: physicsResult.instantaneous_efficiency_percent,
+            isSimulated: false,
+            notes: physicsResult.notes.join('; '),
+          },
+        });
+      }
+
+      return res.status(201).json({
+        success: true,
+        message: 'Inspection analyzed and persisted successfully',
+        data: {
+          inspection: {
+            ...inspection,
+            prediction: {
+              ...prediction,
+              probabilities: predictionResponse.probabilities,
+            },
+            measurement,
+            physicsResult,
+            panel: {
+              id: panel.id,
+              panelCode: panel.panelCode,
+              modelNumber: panel.modelNumber,
+              siteName: panel.site.name,
+            },
+          },
+        },
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+// GET /api/v1/inspections
+router.get('/', optionalAuthenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const { panelId, predictedClass, status, limit = '20', page = '1' } = req.query;
+
+    const take = Math.min(100, Math.max(1, parseInt(String(limit), 10)));
+    const skip = (Math.max(1, parseInt(String(page), 10)) - 1) * take;
+
+    const whereClause: any = {};
+    if (panelId) whereClause.panelId = String(panelId);
+    if (status) whereClause.status = String(status);
+    if (predictedClass) {
+      whereClause.prediction = {
+        predictedClass: String(predictedClass),
+      };
+    }
+
+    const [total, inspections] = await Promise.all([
+      prisma.inspection.count({ where: whereClause }),
+      prisma.inspection.findMany({
+        where: whereClause,
+        include: {
+          panel: {
+            select: {
+              id: true,
+              panelCode: true,
+              site: { select: { id: true, name: true } },
+            },
+          },
+          prediction: true,
+          measurements: {
+            take: 1,
+            orderBy: { measuredAt: 'desc' },
+          },
+        },
+        orderBy: { inspectionDate: 'desc' },
+        take,
+        skip,
+      }),
+    ]);
+
+    const formatted = inspections.map(ins => ({
+      ...ins,
+      prediction: ins.prediction
+        ? {
+            ...ins.prediction,
+            probabilities: JSON.parse(ins.prediction.probabilitiesJson || '{}'),
+          }
+        : null,
+      latestMeasurement: ins.measurements[0] || null,
+    }));
+
+    return res.json({
+      success: true,
+      data: {
+        total,
+        page: parseInt(String(page), 10),
+        limit: take,
+        totalPages: Math.ceil(total / take),
+        inspections: formatted,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// GET /api/v1/inspections/:id
+router.get('/:id', optionalAuthenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const inspection = await prisma.inspection.findUnique({
+      where: { id: req.params.id },
+      include: {
+        panel: {
+          include: { site: true },
+        },
+        prediction: true,
+        measurements: {
+          orderBy: { measuredAt: 'desc' },
+        },
+        user: {
+          select: { id: true, name: true, email: true },
+        },
+      },
+    });
+
+    if (!inspection) {
+      return res.status(404).json({ success: false, error: 'Inspection record not found' });
+    }
+
+    return res.json({
+      success: true,
+      data: {
+        ...inspection,
+        prediction: inspection.prediction
+          ? {
+              ...inspection.prediction,
+              probabilities: JSON.parse(inspection.prediction.probabilitiesJson || '{}'),
+            }
+          : null,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+export default router;

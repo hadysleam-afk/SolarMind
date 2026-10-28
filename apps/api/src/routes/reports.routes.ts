@@ -1,0 +1,119 @@
+import { Router, Response, NextFunction } from 'express';
+import { prisma } from '../lib/prisma';
+import { optionalAuthenticate, AuthRequest } from '../middleware/auth';
+
+const router = Router();
+
+// GET /api/v1/reports/inspection/:id
+router.get('/inspection/:id', optionalAuthenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const inspection = await prisma.inspection.findUnique({
+      where: { id: req.params.id },
+      include: {
+        panel: {
+          include: { site: true },
+        },
+        prediction: true,
+        measurements: {
+          orderBy: { measuredAt: 'desc' },
+          take: 1,
+        },
+        user: {
+          select: { id: true, name: true, email: true },
+        },
+      },
+    });
+
+    if (!inspection) {
+      return res.status(404).json({ success: false, error: 'Inspection record not found' });
+    }
+
+    const measurement = inspection.measurements[0] || null;
+    const prediction = inspection.prediction;
+    const probabilities = prediction ? JSON.parse(prediction.probabilitiesJson || '{}') : {};
+
+    // Generate formal engineering recommendations based on class and physical metrics
+    let recommendations: string[] = [];
+    if (prediction) {
+      switch (prediction.predictedClass) {
+        case 'Clean':
+          recommendations.push('Module operating under clean surface conditions. Maintain standard bi-monthly visual survey schedule.');
+          break;
+        case 'Bird-Drop':
+          recommendations.push('Localized organic fouling detected. Schedule manual soft-brush washing to prevent localized hot-spot cell stress.');
+          break;
+        case 'Dusty':
+          recommendations.push('Uniform particulate soiling layer identified. Automated or manual array wash recommended when soiling losses exceed threshold.');
+          break;
+        case 'Snow-Covered':
+          recommendations.push('Severe cryogenic snow accumulation. Monitor natural snow shed or use non-abrasive snow rake if ambient temperature remains below freezing.');
+          break;
+        case 'Electrical-Damage':
+          recommendations.push('CRITICAL: Potential internal hot-spot, bypass diode failure, or string mismatch detected. Perform on-site thermal imaging and string IV tracer audit before re-energizing.');
+          break;
+        case 'Physical-Damage':
+          recommendations.push('CRITICAL: Mechanical glass fracture or delamination observed. Disconnect and replace module to prevent moisture ingress, corrosion, and ground fault safety hazards.');
+          break;
+      }
+    }
+
+    const report = {
+      reportId: `REP-${inspection.id.slice(0, 8).toUpperCase()}`,
+      generatedAt: new Date().toISOString(),
+      inspectionId: inspection.id,
+      inspectionDate: inspection.inspectionDate,
+      inspector: inspection.user?.name || 'Solar Energy Operations Engineer',
+      site: {
+        id: inspection.panel.site.id,
+        name: inspection.panel.site.name,
+        location: inspection.panel.site.location,
+        capacityKw: inspection.panel.site.capacityKw,
+      },
+      panel: {
+        id: inspection.panel.id,
+        panelCode: inspection.panel.panelCode,
+        manufacturer: inspection.panel.manufacturer,
+        modelNumber: inspection.panel.modelNumber,
+        ratedPowerWatts: inspection.panel.ratedPowerWatts,
+        surfaceAreaM2: inspection.panel.surfaceAreaM2,
+        tempCoeffPmax: inspection.panel.tempCoeffPmax,
+        ratedVmp: inspection.panel.ratedVmp,
+        ratedImp: inspection.panel.ratedImp,
+        status: inspection.panel.status,
+      },
+      aiInspection: {
+        modelName: prediction?.modelName || 'N/A',
+        modelArchitecture: prediction?.modelArchitecture || 'N/A',
+        predictedClass: prediction?.predictedClass || 'Unclassified',
+        confidencePercent: prediction ? Math.round(prediction.confidence * 1000) / 10 : 0,
+        probabilities,
+        isMockMode: prediction?.isMock ?? false,
+        statusNote: prediction?.statusNote || 'Standard inference',
+      },
+      physicalTelemetry: measurement
+        ? {
+            voltageVolts: measurement.voltage,
+            currentAmperes: measurement.current,
+            irradianceWm2: measurement.irradiance,
+            ambientTempC: measurement.ambientTemp,
+            cellTempC: measurement.cellTemp,
+            electricalPowerWatts: measurement.electricalPower,
+            solarInputPowerWatts: measurement.solarInputPower,
+            conversionEfficiencyPercent: measurement.efficiencyPercent,
+            isSimulated: measurement.isSimulated,
+            notes: measurement.notes,
+          }
+        : null,
+      recommendations,
+      notes: inspection.notes || 'No supplemental notes recorded by inspector.',
+      disclaimer:
+        'IMPORTANT LEGAL & ENGINEERING NOTICE: SolarMind AI image predictions and physical computations are provided as automated decision-support indicators. They do not constitute a certified electrical engineering diagnostic or warranty claim authorization. High-voltage photovoltaic systems require physical validation by certified solar technicians.',
+    };
+
+    return res.json({ success: true, data: report });
+  } catch (err) {
+    next(err);
+  }
+});
+
+export default router;

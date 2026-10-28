@@ -1,0 +1,295 @@
+import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  LayoutDashboard,
+  Layers,
+  CheckCircle,
+  AlertTriangle,
+  Zap,
+  Activity,
+  ArrowRight,
+  TrendingUp,
+  Cpu,
+  RefreshCw,
+} from 'lucide-react';
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip,
+  ResponsiveContainer,
+  Cell,
+  PieChart,
+  Pie,
+} from 'recharts';
+import { useLanguage } from '../context/LanguageContext';
+import { api, OverviewData } from '../api/client';
+import { MetricCard } from '../components/common/MetricCard';
+import { DemoBadge } from '../components/common/DemoBadge';
+
+const CLASS_COLORS: Record<string, string> = {
+  Clean: '#10B981',
+  'Bird-Drop': '#F59E0B',
+  Dusty: '#D97706',
+  'Snow-Covered': '#06B6D4',
+  'Electrical-Damage': '#EF4444',
+  'Physical-Damage': '#8B5CF6',
+};
+
+export const DashboardPage: React.FC = () => {
+  const { t, locale, isRtl } = useLanguage();
+  const [data, setData] = useState<OverviewData | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  const loadOverview = async () => {
+    setLoading(true);
+    const result = await api.getOverview();
+    setData(result);
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    loadOverview();
+  }, []);
+
+  if (loading || !data) {
+    return (
+      <div className="flex items-center justify-center min-h-[50vh]">
+        <div className="flex items-center gap-3 text-solar-teal">
+          <RefreshCw className="w-6 h-6 animate-spin" />
+          <span className="font-semibold">{t('loading')}</span>
+        </div>
+      </div>
+    );
+  }
+
+  const chartData = Object.entries(data.classDistribution).map(([name, count]) => ({
+    name,
+    count,
+  }));
+
+  return (
+    <div className="space-y-8">
+      {/* Page Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-solar-navy-border/80">
+        <div>
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+              {t('dashTitle')}
+            </h1>
+            <DemoBadge type={data.systemStatus.isDemoMode ? 'demo' : 'measured'} />
+          </div>
+          <p className="text-sm text-slate-400 mt-1 max-w-2xl">{t('dashSubtitle')}</p>
+        </div>
+        <div className="flex items-center gap-3">
+          <button
+            onClick={loadOverview}
+            className="p-2 rounded-lg bg-solar-navy-light text-slate-300 hover:text-white border border-solar-navy-border transition-colors"
+            title="Refresh metrics"
+          >
+            <RefreshCw className="w-4 h-4" />
+          </button>
+          <Link
+            to="/studio"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-solar-teal hover:bg-solar-teal-hover text-white text-xs font-bold shadow-glow transition-all"
+          >
+            <span>{t('runInference')}</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
+        </div>
+      </div>
+
+      {/* KPI Cards Strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <MetricCard
+          title={t('statRegisteredPanels')}
+          value={data.registeredPanels}
+          subtitle="Utility string modules"
+          icon={<Layers className="w-5 h-5" />}
+          badge="demo"
+        />
+        <MetricCard
+          title={t('statCompletedInspections')}
+          value={data.completedInspections}
+          subtitle="Evaluated surveys"
+          icon={<CheckCircle className="w-5 h-5" />}
+          badge="demo"
+        />
+        <MetricCard
+          title={t('statAvgEfficiency')}
+          value={data.averageEfficiencyPercent}
+          unit="%"
+          subtitle="Theoretical STC reference 20.8%"
+          icon={<TrendingUp className="w-5 h-5" />}
+          badge="simulated"
+        />
+        <MetricCard
+          title={t('statMonitoredPower')}
+          value={data.totalMonitoredPowerKw}
+          unit="kW"
+          subtitle="Real-time array generation"
+          icon={<Zap className="w-5 h-5 text-solar-amber" />}
+          badge="simulated"
+        />
+      </div>
+
+      {/* Analytics Charts & Status Row */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Class Distribution Bar Chart (2 cols) */}
+        <div className="lg:col-span-2 glass-panel rounded-2xl p-6 border border-solar-navy-border space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="font-bold text-white text-base">{t('defectDistribution')}</h3>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Breakdown of panel conditions across recent inspections
+              </p>
+            </div>
+            <DemoBadge type="demo" />
+          </div>
+
+          <div className="h-64 w-full pt-4">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 20 }}>
+                <XAxis
+                  dataKey="name"
+                  tick={{ fill: '#94A3B8', fontSize: 11 }}
+                  interval={0}
+                  angle={-15}
+                  textAnchor="end"
+                />
+                <YAxis tick={{ fill: '#94A3B8', fontSize: 11 }} />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: '#092328',
+                    borderColor: '#174852',
+                    borderRadius: '8px',
+                    color: '#FFF',
+                    fontSize: '12px',
+                  }}
+                />
+                <Bar dataKey="count" radius={[6, 6, 0, 0]}>
+                  {chartData.map((entry, index) => (
+                    <Cell key={`cell-${index}`} fill={CLASS_COLORS[entry.name] || '#1AAE9F'} />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+
+        {/* System & Model Health Summary (1 col) */}
+        <div className="glass-panel rounded-2xl p-6 border border-solar-navy-border space-y-5">
+          <h3 className="font-bold text-white text-base">{t('systemHealthTitle')}</h3>
+
+          <div className="space-y-3 text-xs">
+            <div className="flex items-center justify-between p-3 rounded-xl bg-solar-navy-deep border border-solar-navy-border">
+              <span className="text-slate-300">FastAPI Service:</span>
+              <span className="inline-flex items-center gap-1.5 text-emerald-400 font-semibold">
+                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                {data.systemStatus.aiServiceOnline ? 'Online (Port 8000)' : 'Offline (Local Fallback)'}
+              </span>
+            </div>
+
+            <div className="flex items-center justify-between p-3 rounded-xl bg-solar-navy-deep border border-solar-navy-border">
+              <span className="text-slate-300">Database Engine:</span>
+              <span className="text-solar-teal font-semibold font-mono">SQLite / Prisma</span>
+            </div>
+
+            <div className="flex items-center justify-between p-3 rounded-xl bg-solar-navy-deep border border-solar-navy-border">
+              <span className="text-slate-300">Default Architecture:</span>
+              <span className="text-white font-semibold">Fine-Tuned ResNet-50</span>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-solar-amber/10 border border-solar-amber/30 text-solar-amber space-y-1">
+              <p className="font-bold flex items-center gap-1.5">
+                <AlertTriangle className="w-4 h-4" />
+                <span>Transparent Demonstration State</span>
+              </p>
+              <p className="text-[11px] leading-relaxed text-slate-300">
+                To run real PyTorch tensor inference with actual weights, drop `resnet50_solar.pth` into `services/ai-physics/weights/`.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Recent Inspections Table */}
+      <div className="glass-panel rounded-2xl p-6 border border-solar-navy-border space-y-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="font-bold text-white text-base">{t('recentInspections')}</h3>
+            <p className="text-xs text-slate-400 mt-0.5">
+              Historical inspection log with surface classification and review status
+            </p>
+          </div>
+          <Link to="/reports" className="text-xs font-semibold text-solar-teal hover:underline">
+            View All Reports →
+          </Link>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs text-left">
+            <thead className="text-[11px] uppercase tracking-wider text-slate-400 bg-solar-navy-deep/60 border-b border-solar-navy-border">
+              <tr>
+                <th className="px-4 py-3">Module Code</th>
+                <th className="px-4 py-3">Site Location</th>
+                <th className="px-4 py-3">Predicted State</th>
+                <th className="px-4 py-3">Confidence</th>
+                <th className="px-4 py-3">Review Status</th>
+                <th className="px-4 py-3">Date</th>
+                <th className="px-4 py-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-solar-navy-border/40">
+              {data.recentInspections.map(ins => (
+                <tr key={ins.id} className="hover:bg-solar-navy-light/40 transition-colors">
+                  <td className="px-4 py-3.5 font-bold font-mono text-white">{ins.panelCode}</td>
+                  <td className="px-4 py-3.5 text-slate-300">{ins.siteName}</td>
+                  <td className="px-4 py-3.5">
+                    <span
+                      className="inline-flex items-center gap-1.5 font-semibold px-2 py-0.5 rounded-full text-[11px]"
+                      style={{
+                        backgroundColor: `${CLASS_COLORS[ins.predictedClass] || '#1AAE9F'}20`,
+                        color: CLASS_COLORS[ins.predictedClass] || '#1AAE9F',
+                      }}
+                    >
+                      {ins.predictedClass}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3.5 font-mono text-slate-300">
+                    {(ins.confidence * 100).toFixed(1)}%
+                  </td>
+                  <td className="px-4 py-3.5">
+                    <span
+                      className={`px-2 py-0.5 rounded text-[10px] font-semibold ${
+                        ins.status === 'COMPLETED'
+                          ? 'bg-emerald-500/20 text-emerald-300'
+                          : ins.status === 'FLAGGED'
+                          ? 'bg-rose-500/20 text-rose-300'
+                          : 'bg-amber-500/20 text-amber-300'
+                      }`}
+                    >
+                      {ins.status}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3.5 text-slate-400">
+                    {new Date(ins.inspectionDate).toLocaleDateString()}
+                  </td>
+                  <td className="px-4 py-3.5 text-right">
+                    <Link
+                      to={`/reports/${ins.id}`}
+                      className="text-solar-teal hover:underline font-semibold"
+                    >
+                      Report →
+                    </Link>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+};
