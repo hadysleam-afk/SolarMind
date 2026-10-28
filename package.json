@@ -1,0 +1,19 @@
+{
+  "name": "solarmind-ai-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SolarMind AI - AI-Powered Solar Energy Analytics & Physics Platform Monorepo",
+  "scripts": {
+    "dev": "concurrently -n \"AI,API,WEB\" -c \"magenta,cyan,green\" \"npm run dev:ai\" \"npm run dev:api\" \"npm run dev:web\"",
+    "dev:ai": "cd services/ai-physics && uvicorn app.main:app --port 8000 --reload",
+    "dev:api": "cd apps/api && npm run dev",
+    "dev:web": "cd apps/web && npm run dev",
+    "build": "cd apps/web && npm run build",
+    "test": "npm run test:api && npm run test:ai",
+    "test:api": "cd apps/api && npm test",
+    "test:ai": "cd services/ai-physics && pytest"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  }
+}
