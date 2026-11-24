@@ -139,6 +139,15 @@ graph TD
 ### I. Settings & System Health (`/settings`)
 - Microservice health probes, user session manager, API endpoint catalog, and instructions for deploying PyTorch weight files.
 
+### J. Backend Highlights (`apps/api`)
+- Versioned REST API under `/api/v1` with auth, sites, panels, inspections, analytics, physics, models and reports routes, plus a health endpoint that reports AI microservice status.
+- Auth with bcrypt-hashed passwords, JWT tokens (7-day expiry) and a role field (ADMIN, ENGINEER, VIEWER). Request bodies are validated with Zod.
+- Prisma relational model: users, solar sites, panels, inspections, predictions, measurements and maintenance records, with cascade deletes.
+- Inspection upload pipeline: Multer with a 10MB limit and an image type allow-list (JPEG, PNG, WEBP, BMP), panel lookup, cleanup of rejected uploads, a call to the AI/physics service, and persisted results.
+- Jest and Supertest test setup. Docker Compose for local deployment.
+
+> **Demo scope:** this is a portfolio demo. Image classification runs in `DEMO_MOCK_MODE` when model weights are absent. Authentication and access settings (a development JWT secret fallback, roles chosen at registration, open CORS) are demo-grade and have not been hardened. This project is not production-ready.
+
 ---
 
 ## 5. Quickstart & Installation
