@@ -1,7 +1,15 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'solarmind_dev_jwt_secret_key_2026';
+const DEV_FALLBACK = 'solarmind_dev_jwt_secret_key_2026';
+
+// The secret must come from the environment. In production the API refuses to start
+// without it instead of silently signing tokens with a public development key.
+const fromEnv = process.env.JWT_SECRET?.trim();
+if (!fromEnv && process.env.NODE_ENV === 'production') {
+  throw new Error('JWT_SECRET is not set: refusing to start in production with the development fallback key.');
+}
+export const JWT_SECRET: string = fromEnv || DEV_FALLBACK;
 
 export interface AuthRequest extends Request {
   user?: {
