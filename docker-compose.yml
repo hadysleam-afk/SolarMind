@@ -61,7 +61,7 @@ services:
       - PORT=4000
       - NODE_ENV=production
       - DATABASE_URL=postgresql://postgres:solarmind_password@postgres:5432/solarmind_db?schema=public
-      - JWT_SECRET=solarmind_prod_super_secret_jwt_key_2026
+      - JWT_SECRET=${JWT_SECRET:?JWT_SECRET must be set (see .env.example)}
       - AI_SERVICE_URL=http://ai-physics-service:8000
       - UPLOAD_DIR=/app/uploads
     volumes:
