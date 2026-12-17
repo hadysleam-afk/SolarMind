@@ -1,6 +1,6 @@
 # SolarMind AI
 
-![SolarMind AI dashboard](docs/screenshots/dashboard.png)
+![SolarMind AI dashboard](docs/screenshots/dashboard.png?v=2)
 
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.3-3178c6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![React](https://img.shields.io/badge/React-18-61dafb?logo=react&logoColor=white)](https://react.dev/)
