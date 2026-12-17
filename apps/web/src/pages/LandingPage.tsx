@@ -78,7 +78,7 @@ export const LandingPage: React.FC = () => {
           </div>
 
           {/* Quick Metrics Strip */}
-          <div className="pt-8 border-t border-solar-navy-border/60 grid grid-cols-2 sm:grid-cols-4 gap-4 text-left">
+          <div className="pt-8 border-t border-solar-navy-border/60 grid grid-cols-2 sm:grid-cols-4 gap-4 text-start">
             <div>
               <p className="text-xs text-slate-400 font-medium">Fine-Tuned ResNet-50</p>
               <p className="text-xl font-bold text-solar-teal">91.38%</p>
