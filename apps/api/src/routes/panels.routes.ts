@@ -1,7 +1,8 @@
 import { Router, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
-import { authenticate, AuthRequest } from '../middleware/auth';
+import { authenticate } from '../middleware/auth';
+import { requireOrg, requireOrgRole, OrgRequest } from '../middleware/org';
 import { notFound, panelScope, siteScope } from '../lib/authorization';
 
 const router = Router();
@@ -22,11 +23,11 @@ const createPanelSchema = z.object({
 });
 
 // GET /api/v1/panels - only panels on the caller's own sites
-router.get('/', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
+router.get('/', authenticate, requireOrg, async (req: OrgRequest, res: Response, next: NextFunction) => {
   try {
     const { siteId, status } = req.query;
 
-    const whereClause: any = { ...panelScope(req.user!.id) };
+    const whereClause: any = { ...panelScope(req.org!.id) };
     if (siteId) whereClause.siteId = String(siteId);
     if (status) whereClause.status = String(status);
 
@@ -50,10 +51,10 @@ router.get('/', authenticate, async (req: AuthRequest, res: Response, next: Next
 });
 
 // GET /api/v1/panels/:id
-router.get('/:id', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
+router.get('/:id', authenticate, requireOrg, async (req: OrgRequest, res: Response, next: NextFunction) => {
   try {
     const panel = await prisma.solarPanel.findFirst({
-      where: { id: req.params.id, ...panelScope(req.user!.id) },
+      where: { id: req.params.id, ...panelScope(req.org!.id) },
       include: {
         site: true,
         inspections: {
@@ -82,13 +83,18 @@ router.get('/:id', authenticate, async (req: AuthRequest, res: Response, next: N
 });
 
 // POST /api/v1/panels
-router.post('/', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
+router.post(
+  '/',
+  authenticate,
+  requireOrg,
+  requireOrgRole(['OWNER', 'ADMIN', 'ENGINEER']),
+  async (req: OrgRequest, res: Response, next: NextFunction) => {
   try {
     const data = createPanelSchema.parse(req.body);
 
     // A panel may only be added to a site the caller owns.
     const site = await prisma.solarSite.findFirst({
-      where: { id: data.siteId, ...siteScope(req.user!.id) },
+      where: { id: data.siteId, ...siteScope(req.org!.id) },
       select: { id: true },
     });
 
@@ -108,7 +114,7 @@ router.post('/', authenticate, async (req: AuthRequest, res: Response, next: Nex
     }
 
     const panel = await prisma.solarPanel.create({
-      data,
+      data: { ...data, orgId: req.org!.id },
     });
 
     return res.status(201).json({
@@ -122,12 +128,17 @@ router.post('/', authenticate, async (req: AuthRequest, res: Response, next: Nex
 });
 
 // PUT /api/v1/panels/:id
-router.put('/:id', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
+router.put(
+  '/:id',
+  authenticate,
+  requireOrg,
+  requireOrgRole(['OWNER', 'ADMIN', 'ENGINEER']),
+  async (req: OrgRequest, res: Response, next: NextFunction) => {
   try {
     const data = createPanelSchema.partial().parse(req.body);
 
     const owned = await prisma.solarPanel.findFirst({
-      where: { id: req.params.id, ...panelScope(req.user!.id) },
+      where: { id: req.params.id, ...panelScope(req.org!.id) },
       select: { id: true },
     });
 
@@ -138,7 +149,7 @@ router.put('/:id', authenticate, async (req: AuthRequest, res: Response, next: N
     // Moving a panel to another site is only allowed when the caller owns that site too.
     if (data.siteId) {
       const targetSite = await prisma.solarSite.findFirst({
-        where: { id: data.siteId, ...siteScope(req.user!.id) },
+        where: { id: data.siteId, ...siteScope(req.org!.id) },
         select: { id: true },
       });
       if (!targetSite) {

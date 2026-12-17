@@ -1,7 +1,8 @@
 import { Router, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
-import { authenticate, AuthRequest } from '../middleware/auth';
+import { authenticate } from '../middleware/auth';
+import { requireOrg, requireOrgRole, OrgRequest } from '../middleware/org';
 import { notFound, siteScope } from '../lib/authorization';
 
 const router = Router();
@@ -17,10 +18,10 @@ const createSiteSchema = z.object({
 });
 
 // GET /api/v1/sites - the caller's own sites only
-router.get('/', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
+router.get('/', authenticate, requireOrg, async (req: OrgRequest, res: Response, next: NextFunction) => {
   try {
     const sites = await prisma.solarSite.findMany({
-      where: siteScope(req.user!.id),
+      where: siteScope(req.org!.id),
       include: {
         _count: {
           select: { panels: true },
@@ -42,10 +43,10 @@ router.get('/', authenticate, async (req: AuthRequest, res: Response, next: Next
 });
 
 // GET /api/v1/sites/:id
-router.get('/:id', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
+router.get('/:id', authenticate, requireOrg, async (req: OrgRequest, res: Response, next: NextFunction) => {
   try {
     const site = await prisma.solarSite.findFirst({
-      where: { id: req.params.id, ...siteScope(req.user!.id) },
+      where: { id: req.params.id, ...siteScope(req.org!.id) },
       include: {
         panels: {
           orderBy: { panelCode: 'asc' },
@@ -69,15 +70,22 @@ router.get('/:id', authenticate, async (req: AuthRequest, res: Response, next: N
 });
 
 // POST /api/v1/sites
-router.post('/', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
+router.post(
+  '/',
+  authenticate,
+  requireOrg,
+  requireOrgRole(['OWNER', 'ADMIN', 'ENGINEER']),
+  async (req: OrgRequest, res: Response, next: NextFunction) => {
   try {
     const data = createSiteSchema.parse(req.body);
     const userId = req.user!.id;
+    const orgId = req.org!.id;
 
     const site = await prisma.solarSite.create({
       data: {
         ...data,
         userId,
+        orgId,
       },
     });
 
@@ -92,12 +100,17 @@ router.post('/', authenticate, async (req: AuthRequest, res: Response, next: Nex
 });
 
 // PUT /api/v1/sites/:id
-router.put('/:id', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
+router.put(
+  '/:id',
+  authenticate,
+  requireOrg,
+  requireOrgRole(['OWNER', 'ADMIN', 'ENGINEER']),
+  async (req: OrgRequest, res: Response, next: NextFunction) => {
   try {
     const data = createSiteSchema.partial().parse(req.body);
 
     const owned = await prisma.solarSite.findFirst({
-      where: { id: req.params.id, ...siteScope(req.user!.id) },
+      where: { id: req.params.id, ...siteScope(req.org!.id) },
       select: { id: true },
     });
 
@@ -121,10 +134,15 @@ router.put('/:id', authenticate, async (req: AuthRequest, res: Response, next: N
 });
 
 // DELETE /api/v1/sites/:id
-router.delete('/:id', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
+router.delete(
+  '/:id',
+  authenticate,
+  requireOrg,
+  requireOrgRole(['OWNER', 'ADMIN']),
+  async (req: OrgRequest, res: Response, next: NextFunction) => {
   try {
     const owned = await prisma.solarSite.findFirst({
-      where: { id: req.params.id, ...siteScope(req.user!.id) },
+      where: { id: req.params.id, ...siteScope(req.org!.id) },
       select: { id: true },
     });
 
