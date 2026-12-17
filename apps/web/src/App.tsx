@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { LanguageProvider } from './context/LanguageContext';
 import { AuthProvider } from './context/AuthContext';
 import { AppLayout } from './components/layout/AppLayout';
+import { RequireSession } from './components/common/RequireSession';
 
 import { LandingPage } from './pages/LandingPage';
 import { DashboardPage } from './pages/DashboardPage';
@@ -22,16 +23,60 @@ export const App: React.FC = () => {
         <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
           <Routes>
             <Route element={<AppLayout />}>
+              {/* Public showcase pages: they need no account. */}
               <Route path="/" element={<LandingPage />} />
-              <Route path="/dashboard" element={<DashboardPage />} />
-              <Route path="/studio" element={<InspectionStudioPage />} />
               <Route path="/models" element={<ModelLabPage />} />
               <Route path="/physics" element={<PhysicsLabPage />} />
-              <Route path="/assets" element={<AssetManagementPage />} />
-              <Route path="/analytics" element={<PerformanceAnalyticsPage />} />
-              <Route path="/reports" element={<InspectionReportsListPage />} />
-              <Route path="/reports/:id" element={<InspectionReportsPage />} />
               <Route path="/settings" element={<SettingsDocPage />} />
+              {/* Account data: the API answers 401 without a token, so the app asks for a sign-in. */}
+              <Route
+                path="/dashboard"
+                element={
+                  <RequireSession>
+                    <DashboardPage />
+                  </RequireSession>
+                }
+              />
+              <Route
+                path="/studio"
+                element={
+                  <RequireSession>
+                    <InspectionStudioPage />
+                  </RequireSession>
+                }
+              />
+              <Route
+                path="/assets"
+                element={
+                  <RequireSession>
+                    <AssetManagementPage />
+                  </RequireSession>
+                }
+              />
+              <Route
+                path="/analytics"
+                element={
+                  <RequireSession>
+                    <PerformanceAnalyticsPage />
+                  </RequireSession>
+                }
+              />
+              <Route
+                path="/reports"
+                element={
+                  <RequireSession>
+                    <InspectionReportsListPage />
+                  </RequireSession>
+                }
+              />
+              <Route
+                path="/reports/:id"
+                element={
+                  <RequireSession>
+                    <InspectionReportsPage />
+                  </RequireSession>
+                }
+              />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Route>
           </Routes>

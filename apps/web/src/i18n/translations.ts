@@ -212,6 +212,11 @@ export const translations = {
     switchDemoRole: "Demo identity",
     sessionCardTitle: "User session & role authorization",
     roleLabel: "Role",
+    sessionRequiredTitle: "Sign in to open this workspace",
+    sessionRequiredBody:
+      "Sites, inspections and reports belong to an account. Sign in and this page shows your own records instead of demo data.",
+    sessionChecking: "Checking your session...",
+    sessionExpired: "Your session ended. Sign in again to continue.",
   },
   ar: {
     // Nav
@@ -424,5 +429,10 @@ export const translations = {
     switchDemoRole: "هوية تجريبية",
     sessionCardTitle: "جلسة المستخدم وصلاحيات الدور",
     roleLabel: "الدور",
+    sessionRequiredTitle: "سجّل الدخول عشان تفتح الصفحة دي",
+    sessionRequiredBody:
+      "المواقع والفحوصات والتقارير مربوطة بحساب. سجّل دخول والصفحة هتعرض سجلاتك إنت بدل بيانات العرض التجريبي.",
+    sessionChecking: "بنراجع الجلسة...",
+    sessionExpired: "الجلسة خلصت. سجّل الدخول تاني عشان تكمّل.",
   },
 };

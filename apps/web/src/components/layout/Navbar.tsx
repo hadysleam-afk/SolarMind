@@ -22,7 +22,7 @@ import { useAuth } from '../../context/AuthContext';
 
 export const Navbar: React.FC = () => {
   const { t, locale, toggleLocale, isRtl } = useLanguage();
-  const { user, isDemo } = useAuth();
+  const { user, token, isDemo } = useAuth();
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [serviceOnline, setServiceOnline] = useState<boolean>(true);
@@ -122,8 +122,19 @@ export const Navbar: React.FC = () => {
               <span>{locale === 'en' ? 'عربي' : 'EN'}</span>
             </button>
 
+            {/* Sign-in entry: shown whenever there is no real session */}
+            {!token && (
+              <Link
+                to="/settings"
+                className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold text-solar-teal bg-solar-teal/10 hover:bg-solar-teal/20 border border-solar-teal/30 transition-all"
+              >
+                <UserIcon className="w-3.5 h-3.5" />
+                <span>{t('navSignIn')}</span>
+              </Link>
+            )}
+
             {/* User Account / Role Badge */}
-            {user && (
+            {user && token && (
               <div className="hidden md:flex items-center gap-2 pl-2 border-l border-solar-navy-border">
                 <div className="w-7 h-7 rounded-full bg-solar-navy-light border border-solar-teal/40 flex items-center justify-center text-xs font-bold text-solar-teal">
                   {user.name.charAt(0)}
