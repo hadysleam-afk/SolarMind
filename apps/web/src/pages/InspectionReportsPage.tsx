@@ -3,43 +3,101 @@ import { useParams, Link } from 'react-router-dom';
 import {
   FileText,
   Printer,
-  Download,
   ShieldCheck,
   ShieldAlert,
   Calendar,
-  CheckCircle2,
-  AlertTriangle,
   ArrowLeft,
+  ArrowRight,
   Sun,
   Layers,
   Calculator,
+  Camera,
+  RefreshCw,
+  User as UserIcon,
 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { api } from '../api/client';
 import { DemoBadge } from '../components/common/DemoBadge';
+import { formatDateTime } from '../lib/format';
 
 export const InspectionReportsPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
-  const { t } = useLanguage();
+  const { t, isRtl } = useLanguage();
   const [report, setReport] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
+  const [offline, setOffline] = useState(false);
 
   useEffect(() => {
-    const reportId = id || 'ins-01';
-    api.getInspectionReport(reportId).then(data => {
-      setReport(data);
+    let active = true;
+    setLoading(true);
+    setOffline(false);
+
+    if (!id) {
+      setReport(null);
+      setLoading(false);
+      return;
+    }
+
+    api.getInspectionReport(id).then(result => {
+      if (!active) return;
+      setReport(result.report);
+      setOffline(result.offline);
       setLoading(false);
     });
+
+    return () => {
+      active = false;
+    };
   }, [id]);
 
   const handlePrint = () => {
     window.print();
   };
 
-  if (loading || !report) {
+  if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-[50vh] text-solar-teal">
-        <span>{t('loading')}</span>
+      <div className="flex items-center justify-center min-h-[50vh] gap-3 text-solar-teal">
+        <RefreshCw className="w-5 h-5 animate-spin" />
+        <span className="text-sm font-semibold">{t('loading')}</span>
+      </div>
+    );
+  }
+
+  if (!report) {
+    return (
+      <div className="max-w-2xl mx-auto py-10">
+        <div className="glass-panel rounded-3xl p-8 border border-solar-navy-border text-center space-y-4">
+          <div className="w-12 h-12 mx-auto rounded-2xl bg-solar-amber/15 text-solar-amber border border-solar-amber/30 flex items-center justify-center">
+            <FileText className="w-6 h-6" />
+          </div>
+          <div className="space-y-1">
+            <h1 className="text-lg font-bold text-white">{t('reportNotFoundTitle')}</h1>
+            <p className="text-xs text-slate-400 max-w-md mx-auto leading-relaxed">
+              {t('reportNotFoundBody')}
+            </p>
+          </div>
+          {id && (
+            <p className="text-[11px] font-mono text-slate-500" dir="ltr">
+              {id}
+            </p>
+          )}
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+            <Link
+              to="/reports"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-solar-teal hover:bg-solar-teal-hover text-white text-xs font-bold shadow-glow"
+            >
+              <ArrowLeft className={`w-3.5 h-3.5 ${isRtl ? 'rotate-180' : ''}`} />
+              <span>{t('backToReports')}</span>
+            </Link>
+            <Link
+              to="/studio"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-solar-navy-light text-slate-200 hover:text-white border border-solar-navy-border text-xs font-semibold"
+            >
+              <Camera className="w-3.5 h-3.5 text-solar-teal" />
+              <span>{t('newInspection')}</span>
+            </Link>
+          </div>
+        </div>
       </div>
     );
   }
@@ -47,24 +105,75 @@ export const InspectionReportsPage: React.FC = () => {
   return (
     <div className="max-w-4xl mx-auto space-y-6">
       {/* Top Action Bar (hidden when printing) */}
-      <div className="flex items-center justify-between pb-4 border-b border-solar-navy-border/80 print:hidden">
-        <Link
-          to="/dashboard"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-400 hover:text-white transition-colors"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          <span>Back to Dashboard</span>
-        </Link>
-
-        <div className="flex items-center gap-2">
-          <DemoBadge type={report.aiInspection.isMockMode ? 'demo' : 'verified'} />
-          <button
-            onClick={handlePrint}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-solar-teal hover:bg-solar-teal-hover text-white text-xs font-bold shadow-glow transition-all"
+      <div className="space-y-3 pb-4 border-b border-solar-navy-border/80 print:hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Link
+            to="/reports"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-400 hover:text-white transition-colors"
           >
-            <Printer className="w-4 h-4" />
-            <span>Print Engineering Sheet</span>
-          </button>
+            <ArrowLeft className={`w-4 h-4 ${isRtl ? 'rotate-180' : ''}`} />
+            <span>{t('backToReports')}</span>
+          </Link>
+
+          <div className="flex items-center gap-2">
+            <DemoBadge type={report.aiInspection.isMockMode ? 'demo' : 'verified'} />
+            <button
+              onClick={handlePrint}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-solar-teal hover:bg-solar-teal-hover text-white text-xs font-bold shadow-glow transition-all"
+            >
+              <Printer className="w-4 h-4" />
+              <span>Print Engineering Sheet</span>
+            </button>
+          </div>
+        </div>
+
+        {offline && (
+          <div className="p-3 rounded-xl bg-solar-amber/10 border border-solar-amber/30 text-solar-amber text-[11px] flex items-start gap-2">
+            <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>{t('reportOfflineNote')}</span>
+          </div>
+        )}
+
+        {/* Chain to the rest of the app: same module, same numbers, same account */}
+        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+          {report.panel?.panelCode && (
+            <Link
+              to={`/studio?panelId=${encodeURIComponent(report.panel.id || '')}&panelCode=${encodeURIComponent(
+                report.panel.panelCode
+              )}`}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-solar-navy-light text-slate-200 hover:text-white border border-solar-navy-border font-semibold"
+            >
+              <Camera className="w-3.5 h-3.5 text-solar-teal" />
+              <span>{t('runOnThisPanel')}</span>
+            </Link>
+          )}
+          {report.panel?.panelCode && (
+            <Link
+              to={`/assets?panel=${encodeURIComponent(report.panel.panelCode)}`}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-solar-navy-light text-slate-200 hover:text-white border border-solar-navy-border font-semibold"
+            >
+              <Layers className="w-3.5 h-3.5 text-solar-amber" />
+              <span>{t('panelInAssets')}</span>
+            </Link>
+          )}
+          {report.physicalTelemetry && (
+            <Link
+              to={`/physics?voltage=${report.physicalTelemetry.voltageVolts}&current=${report.physicalTelemetry.currentAmperes}&irradiance=${report.physicalTelemetry.irradianceWm2}&ambient=${report.physicalTelemetry.ambientTempC}`}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-solar-navy-light text-slate-200 hover:text-white border border-solar-navy-border font-semibold"
+            >
+              <Calculator className="w-3.5 h-3.5 text-cyan-400" />
+              <span>{t('sendToPhysicsLab')}</span>
+              <ArrowRight className={`w-3 h-3 ${isRtl ? 'rotate-180' : ''}`} />
+            </Link>
+          )}
+          {report.inspector && (
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 text-slate-400">
+              <UserIcon className="w-3.5 h-3.5" />
+              <span>
+                {t('recordedBy')}: {report.inspector}
+              </span>
+            </span>
+          )}
         </div>
       </div>
 
@@ -81,11 +190,11 @@ export const InspectionReportsPage: React.FC = () => {
                 SolarMind AI — Field Engineering Inspection Report
               </h1>
               <p className="text-xs text-slate-400 print:text-gray-600 font-mono mt-0.5">
-                Report Identifier: {report.reportId} | Generated: {new Date(report.generatedAt).toLocaleString()}
+                Report Identifier: {report.reportId} | Generated: {formatDateTime(report.generatedAt)}
               </p>
             </div>
           </div>
-          <div className="text-right">
+          <div className="text-end">
             <span className="inline-block px-3 py-1 rounded-full text-xs font-bold bg-solar-teal/20 text-solar-teal border border-solar-teal/40 print:border-black print:text-black">
               Formal Inspection Record
             </span>
@@ -103,8 +212,8 @@ export const InspectionReportsPage: React.FC = () => {
               <p><span className="text-slate-400 print:text-gray-600">Module Code:</span> <span className="font-bold text-white print:text-black">{report.panel.panelCode}</span></p>
               <p><span className="text-slate-400 print:text-gray-600">Manufacturer:</span> <span className="text-white print:text-black">{report.panel.manufacturer}</span></p>
               <p><span className="text-slate-400 print:text-gray-600">Model:</span> <span className="text-white print:text-black">{report.panel.modelNumber}</span></p>
-              <p><span className="text-slate-400 print:text-gray-600">STC Power:</span> <span className="text-solar-teal print:text-black font-bold">{report.panel.ratedPowerWatts} W</span></p>
-              <p><span className="text-slate-400 print:text-gray-600">Area:</span> <span className="text-white print:text-black">{report.panel.surfaceAreaM2} m²</span></p>
+              <p><span className="text-slate-400 print:text-gray-600">STC Power:</span> <span className="text-solar-teal print:text-black font-bold" dir="ltr">{report.panel.ratedPowerWatts} W</span></p>
+              <p><span className="text-slate-400 print:text-gray-600">Area:</span> <span className="text-white print:text-black" dir="ltr">{report.panel.surfaceAreaM2} m²</span></p>
             </div>
           </div>
 
@@ -116,7 +225,7 @@ export const InspectionReportsPage: React.FC = () => {
             <div className="space-y-1 font-mono text-[11px]">
               <p><span className="text-slate-400 print:text-gray-600">Array Site:</span> <span className="font-bold text-white print:text-black">{report.site.name}</span></p>
               <p><span className="text-slate-400 print:text-gray-600">Location:</span> <span className="text-white print:text-black">{report.site.location}</span></p>
-              <p><span className="text-slate-400 print:text-gray-600">Site Capacity:</span> <span className="text-white print:text-black">{(report.site.capacityKw / 1000).toFixed(1)} MW</span></p>
+              <p><span className="text-slate-400 print:text-gray-600">Site Capacity:</span> <span className="text-white print:text-black" dir="ltr">{(report.site.capacityKw / 1000).toFixed(1)} MW</span></p>
               <p><span className="text-slate-400 print:text-gray-600">Lead Inspector:</span> <span className="text-white print:text-black">{report.inspector}</span></p>
             </div>
           </div>
@@ -135,13 +244,15 @@ export const InspectionReportsPage: React.FC = () => {
               <p className="text-xl font-extrabold text-solar-teal print:text-black mt-1">
                 {report.aiInspection.predictedClass}
               </p>
-              <p className="text-[10px] text-slate-400 print:text-gray-600 mt-1">6-Class Standard Taxonomy</p>
+              <p className="text-[10px] text-slate-400 print:text-gray-600 mt-1" dir="ltr">
+                6-Class Standard Taxonomy
+              </p>
             </div>
 
             <div className="p-4 rounded-xl bg-solar-navy-deep border border-solar-navy-border print:bg-gray-100 print:border-gray-300">
               <span className="text-[10px] text-slate-400 print:text-gray-600 uppercase font-semibold">Classification Confidence</span>
               <p className="text-xl font-extrabold text-white print:text-black mt-1 font-mono">
-                {report.aiInspection.confidencePercent}%
+                <span dir="ltr" className="inline-block">{report.aiInspection.confidencePercent}%</span>
               </p>
               <p className="text-[10px] text-slate-400 print:text-gray-600 mt-1">Softmax Distribution</p>
             </div>
@@ -169,19 +280,19 @@ export const InspectionReportsPage: React.FC = () => {
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
               <div className="p-3 rounded-lg bg-solar-navy-deep border border-solar-navy-border print:bg-gray-50 print:border-gray-300">
                 <span className="text-[10px] text-slate-400 print:text-gray-600">Voltage (V)</span>
-                <p className="text-white print:text-black font-bold text-sm mt-0.5">{report.physicalTelemetry.voltageVolts} V</p>
+                <p className="text-white print:text-black font-bold text-sm mt-0.5"><span dir="ltr" className="inline-block">{report.physicalTelemetry.voltageVolts} V</span></p>
               </div>
               <div className="p-3 rounded-lg bg-solar-navy-deep border border-solar-navy-border print:bg-gray-50 print:border-gray-300">
                 <span className="text-[10px] text-slate-400 print:text-gray-600">Current (I)</span>
-                <p className="text-white print:text-black font-bold text-sm mt-0.5">{report.physicalTelemetry.currentAmperes} A</p>
+                <p className="text-white print:text-black font-bold text-sm mt-0.5"><span dir="ltr" className="inline-block">{report.physicalTelemetry.currentAmperes} A</span></p>
               </div>
               <div className="p-3 rounded-lg bg-solar-navy-deep border border-solar-navy-border print:bg-gray-50 print:border-gray-300">
                 <span className="text-[10px] text-slate-400 print:text-gray-600">Irradiance (G)</span>
-                <p className="text-white print:text-black font-bold text-sm mt-0.5">{report.physicalTelemetry.irradianceWm2} W/m²</p>
+                <p className="text-white print:text-black font-bold text-sm mt-0.5"><span dir="ltr" className="inline-block">{report.physicalTelemetry.irradianceWm2} W/m²</span></p>
               </div>
               <div className="p-3 rounded-lg bg-solar-navy-deep border border-solar-navy-border print:bg-gray-50 print:border-gray-300">
                 <span className="text-[10px] text-slate-400 print:text-gray-600">Conversion (η)</span>
-                <p className="text-solar-teal print:text-black font-bold text-sm mt-0.5">{report.physicalTelemetry.conversionEfficiencyPercent}%</p>
+                <p className="text-solar-teal print:text-black font-bold text-sm mt-0.5"><span dir="ltr" className="inline-block">{report.physicalTelemetry.conversionEfficiencyPercent}%</span></p>
               </div>
             </div>
           </div>
