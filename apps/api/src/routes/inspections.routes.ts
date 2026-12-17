@@ -180,12 +180,22 @@ router.post(
 // GET /api/v1/inspections
 router.get('/', optionalAuthenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    const { panelId, predictedClass, status, limit = '20', page = '1' } = req.query;
+    const { panelId, predictedClass, status, limit = '20', page = '1', mine } = req.query;
 
     const take = Math.min(100, Math.max(1, parseInt(String(limit), 10)));
     const skip = (Math.max(1, parseInt(String(page), 10)) - 1) * take;
 
     const whereClause: any = {};
+    // `mine=true` scopes the history to the authenticated user's own readings.
+    if (String(mine) === 'true') {
+      if (!req.user?.id) {
+        return res.status(401).json({
+          success: false,
+          error: 'Authentication is required to list your own inspection history',
+        });
+      }
+      whereClause.userId = req.user.id;
+    }
     if (panelId) whereClause.panelId = String(panelId);
     if (status) whereClause.status = String(status);
     if (predictedClass) {
@@ -203,9 +213,12 @@ router.get('/', optionalAuthenticate, async (req: AuthRequest, res: Response, ne
             select: {
               id: true,
               panelCode: true,
+              manufacturer: true,
+              modelNumber: true,
               site: { select: { id: true, name: true } },
             },
           },
+          user: { select: { id: true, name: true, email: true, role: true } },
           prediction: true,
           measurements: {
             take: 1,
