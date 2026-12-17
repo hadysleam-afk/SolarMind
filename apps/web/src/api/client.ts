@@ -5,6 +5,54 @@
 
 const API_BASE = '/api/v1';
 
+/** The session token stored at sign-in, so every request carries the signed-in identity. */
+export const getStoredToken = (): string | null => {
+  try {
+    return localStorage.getItem('solarmind_token');
+  } catch {
+    return null;
+  }
+};
+
+const authHeaders = (extra: Record<string, string> = {}): Record<string, string> => {
+  const token = getStoredToken();
+  return token ? { ...extra, Authorization: `Bearer ${token}` } : extra;
+};
+
+export interface InspectionHistoryItem {
+  id: string;
+  inspectionDate: string;
+  status: string;
+  originalFilename: string;
+  imagePath: string;
+  notes: string | null;
+  panel: {
+    id: string;
+    panelCode: string;
+    manufacturer?: string;
+    modelNumber?: string;
+    site: { id: string; name: string };
+  };
+  user?: { id: string; name: string; email: string; role: string } | null;
+  prediction: {
+    predictedClass: string;
+    confidence: number;
+    isMock: boolean;
+    modelName: string;
+    probabilities: Record<string, number>;
+  } | null;
+  latestMeasurement: any | null;
+}
+
+export interface InspectionHistoryQuery {
+  mine?: boolean;
+  panelId?: string;
+  predictedClass?: string;
+  status?: string;
+  limit?: number;
+  page?: number;
+}
+
 export interface OverviewData {
   registeredPanels: number;
   registeredSites: number;
@@ -74,7 +122,7 @@ export interface ModelBenchmark {
 export const api = {
   async getOverview(): Promise<OverviewData> {
     try {
-      const res = await fetch(`${API_BASE}/analytics/overview`);
+      const res = await fetch(`${API_BASE}/analytics/overview`, { headers: authHeaders() });
       if (res.ok) {
         const json = await res.json();
         return json.data;
@@ -141,7 +189,7 @@ export const api = {
 
   async getModels(): Promise<ModelBenchmark[]> {
     try {
-      const res = await fetch(`${API_BASE}/models`);
+      const res = await fetch(`${API_BASE}/models`, { headers: authHeaders() });
       if (res.ok) {
         const json = await res.json();
         return json.data.models;
@@ -256,7 +304,7 @@ export const api = {
     try {
       const res = await fetch(`${API_BASE}/physics/calculate`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(params),
       });
       if (res.ok) {
@@ -305,7 +353,7 @@ export const api = {
     try {
       const res = await fetch(`${API_BASE}/physics/simulate-curves`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(params),
       });
       if (res.ok) {
@@ -341,49 +389,144 @@ export const api = {
     };
   },
 
-  async submitInspection(formData: FormData): Promise<any> {
+  async submitInspection(formData: FormData): Promise<{ data: any; offline: boolean }> {
     try {
       const res = await fetch(`${API_BASE}/inspections`, {
         method: 'POST',
+        headers: authHeaders(),
         body: formData,
       });
       if (res.ok) {
         const json = await res.json();
-        return json.data;
+        return { data: json.data, offline: false };
       }
-    } catch {
-      // Fallback
+      const errorBody = await res.json().catch(() => null);
+      throw new Error(errorBody?.error || `Inspection request failed (HTTP ${res.status})`);
+    } catch (err) {
+      if (err instanceof Error && err.message && !err.message.includes('fetch')) {
+        throw err;
+      }
+      // Network failure only: fall back to a clearly labelled client-side simulation.
     }
 
     // Client-side simulation fallback
-    const classes = ['Clean', 'Bird-Drop', 'Dusty', 'Snow-Covered', 'Electrical-Damage', 'Physical-Damage'];
     const chosen = 'Dusty';
     return {
-      inspection: {
-        id: `ins-${Date.now()}`,
-        status: 'REVIEW_NEEDED',
-        inspectionDate: new Date().toISOString(),
-        prediction: {
-          predictedClass: chosen,
-          confidence: 0.887,
-          probabilities: {
-            Clean: 0.041,
-            'Bird-Drop': 0.015,
-            Dusty: 0.887,
-            'Snow-Covered': 0.004,
-            'Electrical-Damage': 0.028,
-            'Physical-Damage': 0.025,
+      offline: true,
+      data: {
+        inspection: {
+          id: `ins-${Date.now()}`,
+          status: 'REVIEW_NEEDED',
+          inspectionDate: new Date().toISOString(),
+          prediction: {
+            predictedClass: chosen,
+            confidence: 0.887,
+            probabilities: {
+              Clean: 0.041,
+              'Bird-Drop': 0.015,
+              Dusty: 0.887,
+              'Snow-Covered': 0.004,
+              'Electrical-Damage': 0.028,
+              'Physical-Damage': 0.025,
+            },
+            isMock: true,
+            statusNote: 'DEMO_MOCK_MODE (Demo simulation - API unreachable, nothing saved)',
           },
-          isMock: true,
-          statusNote: 'DEMO_MOCK_MODE (Demo simulation)',
         },
       },
     };
   },
 
+  /**
+   * Persisted inspection history. `mine: true` asks the API for the signed-in
+   * user's own readings only; without it the whole site history is returned.
+   */
+  async getInspections(query: InspectionHistoryQuery = {}): Promise<{
+    inspections: InspectionHistoryItem[];
+    total: number;
+    totalPages: number;
+    page: number;
+  }> {
+    const params = new URLSearchParams();
+    if (query.mine) params.set('mine', 'true');
+    if (query.panelId) params.set('panelId', query.panelId);
+    if (query.predictedClass) params.set('predictedClass', query.predictedClass);
+    if (query.status) params.set('status', query.status);
+    if (query.limit) params.set('limit', String(query.limit));
+    if (query.page) params.set('page', String(query.page));
+
+    const qs = params.toString();
+    const res = await fetch(`${API_BASE}/inspections${qs ? `?${qs}` : ''}`, {
+      headers: authHeaders(),
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => null);
+      throw new Error(body?.error || `Could not load inspection history (HTTP ${res.status})`);
+    }
+    const json = await res.json();
+    return {
+      inspections: json.data?.inspections || [],
+      total: json.data?.total ?? 0,
+      totalPages: json.data?.totalPages ?? 1,
+      page: json.data?.page ?? 1,
+    };
+  },
+
+  async createSite(payload: {
+    name: string;
+    location: string;
+    capacityKw: number;
+    installationDate: string;
+  }): Promise<{ site?: any; error?: string }> {
+    try {
+      const res = await fetch(`${API_BASE}/sites`, {
+        method: 'POST',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.data) {
+        return { site: json.data };
+      }
+      if (res.status === 401 || res.status === 403) {
+        return { error: 'Sign in to save changes to the site inventory.' };
+      }
+      return { error: json?.error || `Could not save the site (HTTP ${res.status}).` };
+    } catch {
+      return { error: 'The API is unreachable, so the site was not saved.' };
+    }
+  },
+
+  async createPanel(payload: {
+    siteId: string;
+    panelCode: string;
+    manufacturer: string;
+    modelNumber: string;
+    ratedPowerWatts: number;
+    status?: string;
+  }): Promise<{ panel?: any; error?: string }> {
+    try {
+      const res = await fetch(`${API_BASE}/panels`, {
+        method: 'POST',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.data) {
+        return { panel: json.data };
+      }
+      if (res.status === 401 || res.status === 403) {
+        return { error: 'Sign in to register new modules.' };
+      }
+      return { error: json?.error || `Could not register the module (HTTP ${res.status}).` };
+    } catch {
+      return { error: 'The API is unreachable, so the module was not registered.' };
+    }
+  },
+
   async getSites(): Promise<any[]> {
     try {
-      const res = await fetch(`${API_BASE}/sites`);
+      const res = await fetch(`${API_BASE}/sites`, { headers: authHeaders() });
       if (res.ok) {
         const json = await res.json();
         return json.data;
@@ -399,7 +542,7 @@ export const api = {
   async getPanels(siteId?: string): Promise<any[]> {
     try {
       const url = siteId ? `${API_BASE}/panels?siteId=${siteId}` : `${API_BASE}/panels`;
-      const res = await fetch(url);
+      const res = await fetch(url, { headers: authHeaders() });
       if (res.ok) {
         const json = await res.json();
         return json.data;
@@ -416,7 +559,7 @@ export const api = {
   async getTimeSeries(panelId?: string): Promise<any[]> {
     try {
       const url = panelId ? `${API_BASE}/analytics/time-series?panelId=${panelId}` : `${API_BASE}/analytics/time-series`;
-      const res = await fetch(url);
+      const res = await fetch(url, { headers: authHeaders() });
       if (res.ok) {
         const json = await res.json();
         return json.data;
@@ -443,15 +586,27 @@ export const api = {
     return mock;
   },
 
-  async getInspectionReport(id: string): Promise<any> {
+  /**
+   * Report for one inspection id.
+   * - `{ report, offline: false }` when the API returned the stored record
+   * - `{ report: null, offline: false }` when the API has no such record (404)
+   * - `{ report: <demo sheet>, offline: true }` only when the API cannot be reached
+   */
+  async getInspectionReport(id: string): Promise<{ report: any | null; offline: boolean }> {
     try {
-      const res = await fetch(`${API_BASE}/reports/inspection/${id}`);
+      const res = await fetch(`${API_BASE}/reports/inspection/${id}`, { headers: authHeaders() });
       if (res.ok) {
         const json = await res.json();
-        return json.data;
+        return { report: json.data, offline: false };
       }
-    } catch {}
+      return { report: null, offline: false };
+    } catch {
+      return { report: this.buildOfflineReport(id), offline: true };
+    }
+  },
 
+  /** Offline-only demo sheet, used when the API is unreachable. Never a stored record. */
+  buildOfflineReport(id: string) {
     return {
       reportId: `REP-${id.slice(0, 8).toUpperCase()}`,
       generatedAt: new Date().toISOString(),
