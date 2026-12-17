@@ -1,15 +1,41 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 
-const DEV_FALLBACK = 'solarmind_dev_jwt_secret_key_2026';
+// The signing key must come from the environment. There is no built-in default in any
+// environment: if JWT_SECRET is missing the API refuses to start instead of silently
+// signing tokens with a key that anyone reading this repository already knows.
+//
+// Values that have been published in this repository are never accepted, even if they
+// are copied back into an environment file.
+const PUBLISHED_KEYS = new Set([
+  'solarmind_dev_jwt_secret_key_2026',
+  'solarmind_super_secret_jwt_key_development_2026_solar_energy',
+  'change-me-generate-with-openssl-rand-hex-32',
+]);
 
-// The secret must come from the environment. In production the API refuses to start
-// without it instead of silently signing tokens with a public development key.
 const fromEnv = process.env.JWT_SECRET?.trim();
-if (!fromEnv && process.env.NODE_ENV === 'production') {
-  throw new Error('JWT_SECRET is not set: refusing to start in production with the development fallback key.');
+
+if (!fromEnv) {
+  throw new Error(
+    'JWT_SECRET is not set. Generate a key for this environment with `openssl rand -hex 32`, ' +
+      'put it in .env (see .env.example), and restart. Refusing to start without it.'
+  );
 }
-export const JWT_SECRET: string = fromEnv || DEV_FALLBACK;
+
+if (PUBLISHED_KEYS.has(fromEnv)) {
+  throw new Error(
+    'JWT_SECRET is set to a value that is published in this repository. ' +
+      'Generate a new key with `openssl rand -hex 32`, put it in .env, and restart.'
+  );
+}
+
+if (fromEnv.length < 32) {
+  console.warn(
+    '[auth] JWT_SECRET is shorter than 32 characters. Use `openssl rand -hex 32` for a strong key.'
+  );
+}
+
+export const JWT_SECRET: string = fromEnv;
 
 export interface AuthRequest extends Request {
   user?: {
