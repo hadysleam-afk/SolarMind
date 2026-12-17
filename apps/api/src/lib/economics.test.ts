@@ -208,6 +208,15 @@ describe('fault ranking', () => {
     close(item5.dailyLoss, 7.2);
   });
 
+  it('puts the longer-open fault first when two weigh the same', () => {
+    const ranked = rankPriorities(
+      [item('today', 'Dusty', 400, 0), item('yesterday', 'Dusty', 400, 1)],
+      'EGP'
+    );
+    expect(ranked[0].inspectionId).toBe('yesterday');
+    expect(ranked[1].inspectionId).toBe('today');
+  });
+
   it('scores a clean module at zero severity', () => {
     expect(severityFor('Clean')).toBe(0);
     expect(severityFor(null)).toBe(0);

@@ -305,6 +305,8 @@ export const rankPriorities = (
     const scoreA = a.severity * a.affectedCapacityKw * Math.max(a.daysOpen, 1);
     const scoreB = b.severity * b.affectedCapacityKw * Math.max(b.daysOpen, 1);
     if (scoreB !== scoreA) return scoreB - scoreA;
+    // Two faults of the same weight: the one open longer goes first.
+    if (b.daysOpen !== a.daysOpen) return b.daysOpen - a.daysOpen;
     return a.panelCode.localeCompare(b.panelCode);
   });
 
