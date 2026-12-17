@@ -39,10 +39,24 @@ app = FastAPI(
     redoc_url="/redoc"
 )
 
-# Enable CORS for Node.js API and Web Frontend
+# CORS: an explicit allowlist, never a wildcard with credentials.
+#
+# The Node API calls this service server-to-server, so it needs no browser origin at
+# all. Set CORS_ORIGINS to a comma-separated list only if a browser must call this
+# service directly. Without it, local development origins are allowed and a deployed
+# environment allows none.
+def _cors_origins() -> List[str]:
+    configured = [origin.strip() for origin in os.environ.get("CORS_ORIGINS", "").split(",") if origin.strip()]
+    if configured:
+        return configured
+    if os.environ.get("NODE_ENV", "").lower() == "production":
+        return []
+    return ["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:4000"]
+
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_cors_origins(),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

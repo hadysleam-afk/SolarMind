@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
+import crypto from 'crypto';
 
 // The signing key must come from the environment. There is no built-in default in any
 // environment: if JWT_SECRET is missing the API refuses to start instead of silently
@@ -14,6 +15,7 @@ const PUBLISHED_KEYS = new Set([
 ]);
 
 const fromEnv = process.env.JWT_SECRET?.trim();
+const isProduction = process.env.NODE_ENV === 'production';
 
 if (!fromEnv) {
   throw new Error(
@@ -30,6 +32,14 @@ if (PUBLISHED_KEYS.has(fromEnv)) {
 }
 
 if (fromEnv.length < 32) {
+  // A short key is a guessable key. In development it is a warning; in production it
+  // is a refusal, because a weak signing key lets anyone mint an ADMIN token.
+  if (isProduction) {
+    throw new Error(
+      'JWT_SECRET is shorter than 32 characters. Production refuses to start with a weak ' +
+        'signing key. Generate one with `openssl rand -hex 32`.'
+    );
+  }
   console.warn(
     '[auth] JWT_SECRET is shorter than 32 characters. Use `openssl rand -hex 32` for a strong key.'
   );
@@ -37,13 +47,27 @@ if (fromEnv.length < 32) {
 
 export const JWT_SECRET: string = fromEnv;
 
-export interface AuthRequest extends Request {
-  user?: {
-    id: string;
-    email: string;
-    role: string;
-  };
+/** Access-token lifetime. Short by default; override with JWT_EXPIRES_IN. */
+export const JWT_EXPIRES_IN: string = process.env.JWT_EXPIRES_IN?.trim() || '12h';
+
+export interface AuthUser {
+  id: string;
+  email: string;
+  role: string;
+  /** Unique token id, so a single issued token can be identified in a log or revoked later. */
+  jti?: string;
 }
+
+export interface AuthRequest extends Request {
+  user?: AuthUser;
+}
+
+export const signAccessToken = (user: { id: string; email: string; role: string }): string =>
+  jwt.sign(
+    { id: user.id, email: user.email, role: user.role, jti: crypto.randomUUID() },
+    JWT_SECRET,
+    { expiresIn: JWT_EXPIRES_IN as jwt.SignOptions['expiresIn'] }
+  );
 
 export const authenticate = (req: AuthRequest, res: Response, next: NextFunction) => {
   const authHeader = req.headers.authorization;
@@ -55,15 +79,19 @@ export const authenticate = (req: AuthRequest, res: Response, next: NextFunction
     });
   }
 
-  const token = authHeader.split(' ')[1];
+  const token = authHeader.slice('Bearer '.length).trim();
 
   try {
-    const decoded = jwt.verify(token, JWT_SECRET) as {
-      id: string;
-      email: string;
-      role: string;
+    const decoded = jwt.verify(token, JWT_SECRET) as jwt.JwtPayload;
+    if (!decoded || typeof decoded.id !== 'string' || typeof decoded.email !== 'string') {
+      throw new Error('Malformed token payload');
+    }
+    req.user = {
+      id: decoded.id,
+      email: decoded.email,
+      role: typeof decoded.role === 'string' ? decoded.role : 'VIEWER',
+      jti: typeof decoded.jti === 'string' ? decoded.jti : undefined,
     };
-    req.user = decoded;
     next();
   } catch (err) {
     return res.status(401).json({
@@ -71,24 +99,6 @@ export const authenticate = (req: AuthRequest, res: Response, next: NextFunction
       error: 'Invalid, expired, or corrupted authentication token',
     });
   }
-};
-
-export const optionalAuthenticate = (req: AuthRequest, res: Response, next: NextFunction) => {
-  const authHeader = req.headers.authorization;
-  if (authHeader && authHeader.startsWith('Bearer ')) {
-    const token = authHeader.split(' ')[1];
-    try {
-      const decoded = jwt.verify(token, JWT_SECRET) as {
-        id: string;
-        email: string;
-        role: string;
-      };
-      req.user = decoded;
-    } catch {
-      // Ignored for optional
-    }
-  }
-  next();
 };
 
 export const requireRole = (roles: string[]) => {

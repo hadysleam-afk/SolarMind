@@ -11,22 +11,63 @@ import physicsRouter from './routes/physics.routes';
 import modelsRouter from './routes/models.routes';
 import reportsRouter from './routes/reports.routes';
 import { errorHandler } from './middleware/error';
+import { securityHeaders } from './middleware/security';
 import { aiService } from './services/aiService';
+
+/**
+ * Browser origins allowed to call this API with credentials.
+ *
+ * Set CORS_ORIGINS to a comma-separated list in every deployed environment. Without it
+ * the development origins are allowed locally and nothing is allowed in production,
+ * which is the safe default: the web app calls the API on its own origin, so it needs
+ * no CORS grant at all.
+ */
+const DEV_ORIGINS = ['http://localhost:5173', 'http://127.0.0.1:5173', 'http://localhost:4000'];
+
+export const allowedOrigins = (): string[] => {
+  const configured = (process.env.CORS_ORIGINS || '')
+    .split(',')
+    .map(origin => origin.trim())
+    .filter(Boolean);
+
+  if (configured.length > 0) return configured;
+  return process.env.NODE_ENV === 'production' ? [] : DEV_ORIGINS;
+};
 
 export const createApp = (): Express => {
   const app = express();
+  app.disable('x-powered-by');
 
-  // Middleware
-  app.use(cors({ origin: true, credentials: true }));
+  const origins = allowedOrigins();
+
+  // CORS: an explicit allowlist. An origin that is not on the list gets no CORS grant,
+  // so a browser on that origin cannot read a credentialed response.
+  app.use(
+    cors({
+      origin: (origin, callback) => {
+        // No Origin header: same-origin request, curl, or a server-to-server call.
+        if (!origin) return callback(null, true);
+        return callback(null, origins.includes(origin));
+      },
+      credentials: true,
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+      allowedHeaders: ['Content-Type', 'Authorization'],
+      maxAge: 600,
+    })
+  );
+
+  app.use(securityHeaders);
   app.use(express.json({ limit: '15mb' }));
   app.use(express.urlencoded({ extended: true, limit: '15mb' }));
 
-  // Upload directory setup & static serving
+  // Uploaded inspection photos are private. The directory is created for the upload
+  // pipeline, but it is never served as a public static folder: a photo is reachable
+  // only through the authenticated, ownership-checked route
+  // GET /api/v1/inspections/:id/image.
   const uploadDir = process.env.UPLOAD_DIR || path.join(__dirname, '../uploads');
   if (!fs.existsSync(uploadDir)) {
     fs.mkdirSync(uploadDir, { recursive: true });
   }
-  app.use('/uploads', express.static(uploadDir));
 
   // Health check
   app.get('/api/v1/health', async (req: Request, res: Response) => {
