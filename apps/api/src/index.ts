@@ -15,7 +15,12 @@ async function start(): Promise<void> {
     console.log(`  SolarMind AI Backend API Server`);
     console.log(`  Listening on http://localhost:${PORT}`);
     console.log(`  Health Check: http://localhost:${PORT}/api/v1/health`);
-    console.log(`  Database URL: ${process.env.DATABASE_URL || 'dev.db'}`);
+    // Never print the password of the connection string into the deploy logs.
+    const databaseUrl = (process.env.DATABASE_URL || '').replace(
+      /:\/\/([^:/@]+):[^@]*@/,
+      '://$1:***@',
+    );
+    console.log(`  Database: ${databaseUrl || 'not configured'}`);
     console.log(`=======================================================`);
   });
 }

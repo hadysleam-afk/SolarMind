@@ -132,7 +132,7 @@ export const SettingsDocPage: React.FC = () => {
               <div className="p-3.5 rounded-xl bg-solar-navy-deep border border-solar-navy-border flex items-center justify-between">
                 <div>
                   <p className="font-bold text-white">Database Persistence</p>
-                  <p className="text-slate-400 text-[11px]">SQLite (Development) / PostgreSQL (Production)</p>
+                  <p className="text-slate-400 text-[11px]">PostgreSQL (Prisma ORM)</p>
                 </div>
                 <span className="px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 font-semibold font-mono">
                   CONNECTED

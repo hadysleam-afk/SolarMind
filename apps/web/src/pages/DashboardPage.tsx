@@ -194,7 +194,7 @@ export const DashboardPage: React.FC = () => {
 
             <div className="flex items-center justify-between p-3 rounded-xl bg-solar-navy-deep border border-solar-navy-border">
               <span className="text-slate-300">Database Engine:</span>
-              <span className="text-solar-teal font-semibold font-mono">SQLite / Prisma</span>
+              <span className="text-solar-teal font-semibold font-mono">PostgreSQL / Prisma</span>
             </div>
 
             <div className="flex items-center justify-between p-3 rounded-xl bg-solar-navy-deep border border-solar-navy-border">

@@ -11,7 +11,7 @@ import { resetAllRateLimits } from './middleware/rateLimit';
 /**
  * Authentication and authorization behaviour of the API.
  *
- * Every test runs against a throwaway SQLite database and upload directory in the
+ * Every test runs against a throwaway PostgreSQL database and upload directory in the
  * system temp folder (see jest.setup.js and jest.globalSetup.js), never against the
  * development database or apps/api/uploads.
  */
