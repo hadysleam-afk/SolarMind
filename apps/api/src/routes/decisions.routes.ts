@@ -1,0 +1,265 @@
+import { Router, Response, NextFunction } from 'express';
+import { z } from 'zod';
+import { prisma } from '../lib/prisma';
+import { authenticate } from '../middleware/auth';
+import { requireOrg, requireOrgRole, OrgRequest } from '../middleware/org';
+import { notFound } from '../lib/authorization';
+import {
+  DEFECT_SEVERITY,
+  DEFAULT_SOILING_RATE_PER_DAY,
+  DEFAULT_SPECIFIC_YIELD,
+  cellTemperature,
+  cleaningDecision,
+  estimateSoilingLoss,
+  expectedPowerWatts,
+  rankPriorities,
+} from '../lib/economics';
+
+const router = Router();
+
+const economicsSchema = z.object({
+  currency: z.string().min(1).max(8).default('USD'),
+  pricePerKwh: z.number().positive('The price of a kWh must be above zero'),
+  cleaningCostPerVisit: z.number().positive('The cost of a cleaning visit must be above zero'),
+  specificYieldKwhPerKwpPerDay: z.number().positive().max(12).optional(),
+  soilingRatePerDay: z.number().positive().max(0.2).optional(),
+  currentIntervalDays: z.number().int().positive().max(3650).optional(),
+});
+
+const siteIdSchema = z.object({
+  siteId: z.string().uuid('Invalid site id'),
+});
+
+/** The site, if it belongs to the caller's organization. */
+const loadSite = async (orgId: string, siteId: string) =>
+  prisma.solarSite.findFirst({
+    where: { id: siteId, orgId },
+    include: { panels: true, economics: true },
+  });
+
+/**
+ * Soiling measured from the site's own readings: for every module, its recent
+ * performance ratio against the best ratio it has shown, weighted by module power.
+ */
+const measureSoiling = async (orgId: string, siteId: string) => {
+  const measurements = await prisma.measurement.findMany({
+    where: { orgId, panel: { siteId } },
+    include: {
+      panel: { select: { id: true, panelCode: true, ratedPowerWatts: true, tempCoeffPmax: true } },
+    },
+    orderBy: { measuredAt: 'asc' },
+  });
+
+  const byPanel = new Map<
+    string,
+    {
+      panelCode: string;
+      ratedPowerWatts: number;
+      samples: Array<{ measuredAt: Date; performanceRatio: number }>;
+    }
+  >();
+
+  for (const m of measurements) {
+    if (!(m.irradiance > 0) || !(m.voltage > 0) || !(m.current > 0)) continue;
+
+    const cellTemp = m.cellTemp ?? cellTemperature(m.ambientTemp, m.irradiance);
+    const expected = expectedPowerWatts(m.panel.ratedPowerWatts, m.panel.tempCoeffPmax, m.irradiance, cellTemp);
+    if (!(expected > 0)) continue;
+
+    const actual = m.voltage * m.current;
+    const entry = byPanel.get(m.panel.id) ?? {
+      panelCode: m.panel.panelCode,
+      ratedPowerWatts: m.panel.ratedPowerWatts,
+      samples: [],
+    };
+    entry.samples.push({ measuredAt: m.measuredAt, performanceRatio: actual / expected });
+    byPanel.set(m.panel.id, entry);
+  }
+
+  const perPanel = [...byPanel.entries()].map(([panelId, entry]) => ({
+    panelId,
+    panelCode: entry.panelCode,
+    ratedPowerWatts: entry.ratedPowerWatts,
+    estimate: estimateSoilingLoss(entry.samples),
+  }));
+
+  const usable = perPanel.filter(p => p.estimate.lossFraction !== null);
+  const totalWeight = usable.reduce((sum, p) => sum + p.ratedPowerWatts, 0);
+  const weightedLoss =
+    totalWeight > 0
+      ? usable.reduce((sum, p) => sum + (p.estimate.lossFraction as number) * p.ratedPowerWatts, 0) / totalWeight
+      : null;
+
+  return {
+    siteLossFraction: weightedLoss,
+    panelsMeasured: usable.length,
+    panelsWithReadings: perPanel.length,
+    readings: perPanel.reduce((sum, p) => sum + p.estimate.readings, 0),
+    panels: perPanel.map(p => ({
+      panelId: p.panelId,
+      panelCode: p.panelCode,
+      lossPercent: p.estimate.lossFraction === null ? null : Math.round(p.estimate.lossFraction * 1000) / 10,
+      readings: p.estimate.readings,
+      basis: p.estimate.basis,
+    })),
+  };
+};
+
+// GET /api/v1/decisions/cleaning?siteId=...
+router.get(
+  '/cleaning',
+  authenticate,
+  requireOrg,
+  async (req: OrgRequest, res: Response, next: NextFunction) => {
+    try {
+      const { siteId } = siteIdSchema.parse(req.query);
+      const site = await loadSite(req.org!.id, siteId);
+      if (!site) return notFound(res, 'Solar site');
+
+      const soiling = await measureSoiling(req.org!.id, siteId);
+
+      const economics = site.economics;
+      const specificYield = economics?.specificYieldKwhPerKwpPerDay ?? DEFAULT_SPECIFIC_YIELD;
+      const soilingRate = economics?.soilingRatePerDay ?? DEFAULT_SOILING_RATE_PER_DAY;
+
+      const decision =
+        economics && soiling.siteLossFraction !== null
+          ? cleaningDecision({
+              capacityKw: site.capacityKw,
+              pricePerKwh: economics.pricePerKwh,
+              cleaningCostPerVisit: economics.cleaningCostPerVisit,
+              specificYieldKwhPerKwpPerDay: specificYield,
+              soilingRatePerDay: soilingRate,
+              currentLossFraction: soiling.siteLossFraction,
+              currentIntervalDays: economics.currentIntervalDays,
+            })
+          : null;
+
+      const missing: string[] = [];
+      if (!economics) missing.push('economics');
+      if (soiling.siteLossFraction === null) missing.push('readings');
+
+      return res.json({
+        success: true,
+        data: {
+          site: { id: site.id, name: site.name, capacityKw: site.capacityKw, currency: economics?.currency ?? null },
+          economics: economics
+            ? {
+                currency: economics.currency,
+                pricePerKwh: economics.pricePerKwh,
+                cleaningCostPerVisit: economics.cleaningCostPerVisit,
+                specificYieldKwhPerKwpPerDay: economics.specificYieldKwhPerKwpPerDay,
+                soilingRatePerDay: economics.soilingRatePerDay,
+                currentIntervalDays: economics.currentIntervalDays,
+                updatedAt: economics.updatedAt,
+              }
+            : null,
+          soiling,
+          decision,
+          missing,
+          defaults: {
+            specificYieldKwhPerKwpPerDay: DEFAULT_SPECIFIC_YIELD,
+            soilingRatePerDay: DEFAULT_SOILING_RATE_PER_DAY,
+            usedSpecificYield: specificYield,
+            usedSoilingRate: soilingRate,
+            specificYieldIsDefault: economics?.specificYieldKwhPerKwpPerDay === null || economics === null,
+            soilingRateIsDefault: economics?.soilingRatePerDay === null || economics === null,
+          },
+        },
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+// PUT /api/v1/decisions/cleaning?siteId=... - the customer's own numbers
+router.put(
+  '/cleaning',
+  authenticate,
+  requireOrg,
+  requireOrgRole(['OWNER', 'ADMIN', 'ENGINEER']),
+  async (req: OrgRequest, res: Response, next: NextFunction) => {
+    try {
+      const { siteId } = siteIdSchema.parse(req.query);
+      const site = await loadSite(req.org!.id, siteId);
+      if (!site) return notFound(res, 'Solar site');
+
+      const data = economicsSchema.parse(req.body);
+
+      const economics = await prisma.siteEconomics.upsert({
+        where: { siteId },
+        update: { ...data, orgId: req.org!.id },
+        create: { ...data, siteId, orgId: req.org!.id },
+      });
+
+      return res.json({ success: true, data: { economics } });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+// GET /api/v1/decisions/priorities?siteId=...
+router.get(
+  '/priorities',
+  authenticate,
+  requireOrg,
+  async (req: OrgRequest, res: Response, next: NextFunction) => {
+    try {
+      const siteId = typeof req.query.siteId === 'string' ? req.query.siteId : undefined;
+      if (siteId) siteIdSchema.parse({ siteId });
+
+      const inspections = await prisma.inspection.findMany({
+        where: {
+          orgId: req.org!.id,
+          status: { in: ['FLAGGED', 'REVIEW_NEEDED'] },
+          ...(siteId ? { panel: { siteId } } : {}),
+        },
+        include: {
+          panel: { include: { site: { include: { economics: true } } } },
+          prediction: true,
+        },
+        orderBy: { inspectionDate: 'desc' },
+        take: 200,
+      });
+
+      const items = inspections.map(ins => ({
+        inspectionId: ins.id,
+        predictedClass: ins.prediction?.predictedClass ?? null,
+        panelCode: ins.panel.panelCode,
+        siteName: ins.panel.site.name,
+        ratedPowerWatts: ins.panel.ratedPowerWatts,
+        inspectionDate: ins.inspectionDate,
+        pricePerKwh: ins.panel.site.economics?.pricePerKwh ?? null,
+        currency: ins.panel.site.economics?.currency ?? null,
+      }));
+
+      const ranked = rankPriorities(items, null);
+
+      const withPrice = items.filter(i => i.pricePerKwh !== null).length;
+
+      return res.json({
+        success: true,
+        data: {
+          items: ranked,
+          totals: {
+            openIssues: ranked.length,
+            pricedIssues: withPrice,
+            unpricedIssues: items.length - withPrice,
+            expectedLoss: ranked.reduce((sum, i) => sum + (i.expectedLoss ?? 0), 0),
+          },
+          severityDefaults: DEFECT_SEVERITY,
+          note:
+            withPrice < items.length
+              ? 'Some sites have no electricity price yet, so those issues are ranked but carry no money figure.'
+              : null,
+        },
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+export default router;
