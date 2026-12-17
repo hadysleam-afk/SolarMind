@@ -145,7 +145,8 @@ def get_model_benchmarks():
     val = metrics.get("val", {}) or {}
 
     deployed = {
-        "key": "solarmind_mobilenetv3_small_v1",
+        # Derived from the model card, so a new version cannot leave a stale key behind.
+        "key": f"solarmind_mobilenetv3_small_{str(info['model_version']).rsplit('-', 1)[-1]}",
         "name": card.get("name", "SolarMind MobileNetV3-Small (6-class)"),
         "architecture": card.get("architecture", "MobileNetV3-Small (ImageNet pre-trained, fine-tuned)"),
         "runtime": "onnxruntime",

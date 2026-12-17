@@ -86,7 +86,8 @@ router.get('/', async (req: Request, res: Response, next: NextFunction) => {
 
     const deployed = deployedRaw
       ? {
-          key: 'solarmind_mobilenetv3_small_v1',
+          // The key follows the model the AI service is actually serving.
+          key: `solarmind_mobilenetv3_small_${String(deployedRaw.model_version || 'v2').split('-').pop()}`,
           name: deployedRaw.name || 'SolarMind MobileNetV3-Small',
           architecture: deployedRaw.architecture || 'MobileNetV3-Small (fine-tuned, ONNX)',
           // Measured on the held-out test split by the training pipeline.
