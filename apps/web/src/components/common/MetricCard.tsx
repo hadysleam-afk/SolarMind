@@ -32,9 +32,11 @@ export const MetricCard: React.FC<MetricCardProps> = ({
       <div className="flex items-start justify-between">
         <div className="space-y-1">
           <p className="text-xs font-medium text-slate-400 tracking-wide uppercase">{title}</p>
-          <div className="flex items-baseline gap-1.5 pt-1">
-            <span className="text-2xl font-bold tracking-tight text-white">{value}</span>
-            {unit && <span className="text-sm font-semibold text-solar-teal">{unit}</span>}
+          <div className="pt-1">
+            <span dir="ltr" className="inline-flex items-baseline gap-1.5">
+              <span className="text-2xl font-bold tracking-tight text-white">{value}</span>
+              {unit && <span className="text-sm font-semibold text-solar-teal">{unit}</span>}
+            </span>
           </div>
         </div>
         {icon && (
