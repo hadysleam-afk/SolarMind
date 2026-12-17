@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
+import { prisma } from '../lib/prisma';
 
 // The signing key must come from the environment. There is no built-in default in any
 // environment: if JWT_SECRET is missing the API refuses to start instead of silently
@@ -69,7 +70,14 @@ export const signAccessToken = (user: { id: string; email: string; role: string 
     { expiresIn: JWT_EXPIRES_IN as jwt.SignOptions['expiresIn'] }
   );
 
-export const authenticate = (req: AuthRequest, res: Response, next: NextFunction) => {
+/**
+ * Verify the bearer token, then load the account it names.
+ *
+ * The database is the authority for identity and role, not the token body: a token
+ * whose account was deleted is refused, and a role change takes effect on the next
+ * request instead of waiting for the token to expire.
+ */
+export const authenticate = async (req: AuthRequest, res: Response, next: NextFunction) => {
   const authHeader = req.headers.authorization;
 
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
@@ -81,23 +89,45 @@ export const authenticate = (req: AuthRequest, res: Response, next: NextFunction
 
   const token = authHeader.slice('Bearer '.length).trim();
 
+  let decoded: jwt.JwtPayload;
   try {
-    const decoded = jwt.verify(token, JWT_SECRET) as jwt.JwtPayload;
-    if (!decoded || typeof decoded.id !== 'string' || typeof decoded.email !== 'string') {
-      throw new Error('Malformed token payload');
-    }
-    req.user = {
-      id: decoded.id,
-      email: decoded.email,
-      role: typeof decoded.role === 'string' ? decoded.role : 'VIEWER',
-      jti: typeof decoded.jti === 'string' ? decoded.jti : undefined,
-    };
-    next();
-  } catch (err) {
+    decoded = jwt.verify(token, JWT_SECRET) as jwt.JwtPayload;
+  } catch {
     return res.status(401).json({
       success: false,
       error: 'Invalid, expired, or corrupted authentication token',
     });
+  }
+
+  if (!decoded || typeof decoded.id !== 'string') {
+    return res.status(401).json({
+      success: false,
+      error: 'Invalid, expired, or corrupted authentication token',
+    });
+  }
+
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: decoded.id },
+      select: { id: true, email: true, role: true },
+    });
+
+    if (!user) {
+      return res.status(401).json({
+        success: false,
+        error: 'Invalid, expired, or corrupted authentication token',
+      });
+    }
+
+    req.user = {
+      id: user.id,
+      email: user.email,
+      role: user.role,
+      jti: typeof decoded.jti === 'string' ? decoded.jti : undefined,
+    };
+    return next();
+  } catch (err) {
+    return next(err);
   }
 };
 

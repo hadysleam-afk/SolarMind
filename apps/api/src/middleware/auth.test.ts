@@ -32,38 +32,68 @@ describe('JWT secret configuration', () => {
     expect(loadAuthWith(ENV_EXAMPLE_PLACEHOLDER)).toThrow(/published in this repository/);
   });
 
-  it('signs and verifies tokens with the configured secret', () => {
+  const fakeResponse = () =>
+    ({ status: jest.fn().mockReturnThis(), json: jest.fn() }) as unknown as Response;
+
+  it('signs and verifies tokens with the configured secret', async () => {
     const secret = require('crypto').randomBytes(32).toString('hex');
     process.env.JWT_SECRET = secret;
     const jwt = require('jsonwebtoken');
     const { JWT_SECRET, authenticate } = require('./auth');
+    const { prisma } = require('../lib/prisma');
 
     expect(JWT_SECRET).toBe(secret);
 
-    const token = jwt.sign({ id: 'usr-1', email: 'a@b.c', role: 'ADMIN' }, JWT_SECRET);
+    const user = await prisma.user.create({
+      data: {
+        email: `auth-unit-${Date.now()}@test.local`,
+        name: 'Auth Unit',
+        passwordHash: 'not-used',
+        role: 'ADMIN',
+      },
+    });
+
+    const token = jwt.sign({ id: user.id, email: user.email, role: 'ADMIN' }, JWT_SECRET);
     const req = { headers: { authorization: `Bearer ${token}` } } as unknown as Request & {
       user?: { id: string; role: string };
     };
-    const res = { status: jest.fn().mockReturnThis(), json: jest.fn() } as unknown as Response;
+    const res = fakeResponse();
     const next = jest.fn() as NextFunction;
 
-    authenticate(req as never, res, next);
+    await authenticate(req as never, res, next);
 
     expect(next).toHaveBeenCalledTimes(1);
     expect(req.user?.role).toBe('ADMIN');
   });
 
-  it('rejects a token signed with the retired fallback key', () => {
+  it('refuses a valid token whose account no longer exists', async () => {
+    const secret = require('crypto').randomBytes(32).toString('hex');
+    process.env.JWT_SECRET = secret;
+    const jwt = require('jsonwebtoken');
+    const { JWT_SECRET, authenticate } = require('./auth');
+
+    const token = jwt.sign({ id: 'usr-deleted-account', email: 'gone@test.local', role: 'ADMIN' }, JWT_SECRET);
+    const req = { headers: { authorization: `Bearer ${token}` } } as unknown as Request;
+    const res = fakeResponse();
+    const next = jest.fn() as NextFunction;
+
+    await authenticate(req as never, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(401);
+  });
+
+  it('rejects a token signed with the retired fallback key', async () => {
     process.env.JWT_SECRET = require('crypto').randomBytes(32).toString('hex');
     const jwt = require('jsonwebtoken');
     const { authenticate } = require('./auth');
 
     const oldToken = jwt.sign({ id: 'usr-1', email: 'a@b.c', role: 'ADMIN' }, OLD_DEV_FALLBACK);
     const req = { headers: { authorization: `Bearer ${oldToken}` } } as unknown as Request;
-    const res = { status: jest.fn().mockReturnThis(), json: jest.fn() } as unknown as Response;
+    const res = fakeResponse();
     const next = jest.fn() as NextFunction;
 
-    authenticate(req as never, res, next);
+    await authenticate(req as never, res, next);
 
     expect(next).not.toHaveBeenCalled();
     expect(res.status).toHaveBeenCalledWith(401);
