@@ -25,6 +25,12 @@ import { useLanguage } from '../context/LanguageContext';
 import { api } from '../api/client';
 import { DemoBadge } from '../components/common/DemoBadge';
 
+const formatSampleTime = (value: string): string => {
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return String(value);
+  return parsed.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+};
+
 export const PerformanceAnalyticsPage: React.FC = () => {
   const { t } = useLanguage();
   const [data, setData] = useState<any[]>([]);
@@ -38,7 +44,8 @@ export const PerformanceAnalyticsPage: React.FC = () => {
   const loadTimeSeries = async () => {
     setLoading(true);
     const ts = await api.getTimeSeries();
-    setData(ts);
+    // The API returns ISO timestamps; the chart needs short readable labels.
+    setData(ts.map((point: any) => ({ ...point, timeLabel: formatSampleTime(point.measuredAt) })));
     setLoading(false);
   };
 
@@ -147,7 +154,7 @@ export const PerformanceAnalyticsPage: React.FC = () => {
                     <stop offset="95%" stopColor="#F59E0B" stopOpacity={0.0} />
                   </linearGradient>
                 </defs>
-                <XAxis dataKey="measuredAt" tick={{ fill: '#94A3B8', fontSize: 11 }} />
+                <XAxis dataKey="timeLabel" tick={{ fill: '#94A3B8', fontSize: 11 }} minTickGap={16} />
                 <YAxis
                   yAxisId="left"
                   tick={{ fill: '#1AAE9F', fontSize: 11 }}
@@ -192,7 +199,7 @@ export const PerformanceAnalyticsPage: React.FC = () => {
               </AreaChart>
             ) : (
               <RechartsLineChart data={data} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                <XAxis dataKey="measuredAt" tick={{ fill: '#94A3B8', fontSize: 11 }} />
+                <XAxis dataKey="timeLabel" tick={{ fill: '#94A3B8', fontSize: 11 }} minTickGap={16} />
                 <YAxis
                   yAxisId="left"
                   domain={[10, 25]}
