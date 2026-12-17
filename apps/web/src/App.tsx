@@ -12,13 +12,14 @@ import { PhysicsLabPage } from './pages/PhysicsLabPage';
 import { AssetManagementPage } from './pages/AssetManagementPage';
 import { PerformanceAnalyticsPage } from './pages/PerformanceAnalyticsPage';
 import { InspectionReportsPage } from './pages/InspectionReportsPage';
+import { InspectionReportsListPage } from './pages/InspectionReportsListPage';
 import { SettingsDocPage } from './pages/SettingsDocPage';
 
 export const App: React.FC = () => {
   return (
     <LanguageProvider>
       <AuthProvider>
-        <BrowserRouter>
+        <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
           <Routes>
             <Route element={<AppLayout />}>
               <Route path="/" element={<LandingPage />} />
@@ -28,7 +29,7 @@ export const App: React.FC = () => {
               <Route path="/physics" element={<PhysicsLabPage />} />
               <Route path="/assets" element={<AssetManagementPage />} />
               <Route path="/analytics" element={<PerformanceAnalyticsPage />} />
-              <Route path="/reports" element={<InspectionReportsPage />} />
+              <Route path="/reports" element={<InspectionReportsListPage />} />
               <Route path="/reports/:id" element={<InspectionReportsPage />} />
               <Route path="/settings" element={<SettingsDocPage />} />
               <Route path="*" element={<Navigate to="/" replace />} />

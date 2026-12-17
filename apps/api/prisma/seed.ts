@@ -1,7 +1,24 @@
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
 
 const prisma = new PrismaClient();
+
+/**
+ * Seed passwords come from the environment. When a variable is unset the seed
+ * generates a strong random password and prints it once, so no fixed password
+ * lives in this repository.
+ */
+function resolveSeedPassword(envVar: string): { password: string; generated: boolean } {
+  const fromEnv = process.env[envVar]?.trim();
+  if (fromEnv) {
+    if (fromEnv.length < 12) {
+      console.warn(`[seed] ${envVar} is shorter than 12 characters. Use a longer password.`);
+    }
+    return { password: fromEnv, generated: false };
+  }
+  return { password: crypto.randomBytes(24).toString('base64url'), generated: true };
+}
 
 async function main() {
   console.log('Seeding SolarMind AI database with realistic baseline & demo data...');
@@ -17,13 +34,14 @@ async function main() {
   await prisma.user.deleteMany();
 
   // 2. Create Users
-  const passwordHash = await bcrypt.hash('solarmind2026!', 10);
+  const adminPassword = resolveSeedPassword('SEED_ADMIN_PASSWORD');
+  const engineerPassword = resolveSeedPassword('SEED_ENGINEER_PASSWORD');
 
   const admin = await prisma.user.create({
     data: {
       email: 'admin@solarmind.ai',
       name: 'Dr. Elena Vance (Lead Solar Scientist)',
-      passwordHash,
+      passwordHash: await bcrypt.hash(adminPassword.password, 10),
       role: 'ADMIN',
     },
   });
@@ -32,12 +50,28 @@ async function main() {
     data: {
       email: 'engineer@solarmind.ai',
       name: 'Tariq Al-Mansoor (PV Field Engineer)',
-      passwordHash,
+      passwordHash: await bcrypt.hash(engineerPassword.password, 10),
       role: 'ENGINEER',
     },
   });
 
   console.log('Created users: admin@solarmind.ai, engineer@solarmind.ai');
+
+  const generated = [
+    { label: 'admin@solarmind.ai', result: adminPassword },
+    { label: 'engineer@solarmind.ai', result: engineerPassword },
+  ].filter(entry => entry.result.generated);
+
+  if (generated.length > 0) {
+    console.log('');
+    console.log('=== ONE-TIME SEED PASSWORDS (shown only now, not stored anywhere) ===');
+    for (const entry of generated) {
+      console.log(`  ${entry.label}: ${entry.result.password}`);
+    }
+    console.log('Save them now, or re-run the seed with SEED_ADMIN_PASSWORD / SEED_ENGINEER_PASSWORD set.');
+    console.log('====================================================================');
+    console.log('');
+  }
 
   // 3. Create Model Versions Catalog
   const models = [

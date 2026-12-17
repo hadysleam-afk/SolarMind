@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState } from 'react';
 
 export interface User {
   id: string;
@@ -7,73 +7,115 @@ export interface User {
   role: 'ADMIN' | 'ENGINEER' | 'VIEWER';
 }
 
+export interface LoginResult {
+  ok: boolean;
+  error?: string;
+}
+
 interface AuthContextType {
   user: User | null;
   token: string | null;
   isAuthenticated: boolean;
-  login: (email: string, password: string) => Promise<boolean>;
+  /** True while the app runs without a real API session (read-only demo identity). */
+  isDemo: boolean;
+  login: (email: string, password: string) => Promise<LoginResult>;
   loginDemo: (role?: 'ADMIN' | 'ENGINEER') => void;
   logout: () => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<User | null>(() => {
+const DEMO_USER: User = {
+  id: 'usr-engineer-demo',
+  name: 'Dr. Elena Vance (Lead Solar Scientist)',
+  email: 'engineer@solarmind.ai',
+  role: 'ENGINEER',
+};
+
+const readStoredUser = (): User | null => {
+  try {
     const saved = localStorage.getItem('solarmind_user');
-    return saved ? JSON.parse(saved) : {
-      id: 'usr-engineer-demo',
-      name: 'Dr. Elena Vance (Lead Solar Scientist)',
-      email: 'engineer@solarmind.ai',
-      role: 'ENGINEER' as const,
-    };
-  });
+    return saved ? (JSON.parse(saved) as User) : null;
+  } catch {
+    return null;
+  }
+};
 
-  const [token, setToken] = useState<string | null>(() => {
-    return localStorage.getItem('solarmind_token') || 'demo_jwt_token_solarmind_2026';
-  });
+const readStoredToken = (): string | null => {
+  try {
+    return localStorage.getItem('solarmind_token');
+  } catch {
+    return null;
+  }
+};
 
-  const login = async (email: string, password: string): Promise<boolean> => {
+export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [token, setToken] = useState<string | null>(() => readStoredToken());
+  const [user, setUser] = useState<User | null>(() => readStoredUser() || DEMO_USER);
+
+  // A real session is one with a token issued by the API; without it the app is in demo mode.
+  const isDemo = !token;
+
+  const persist = (nextUser: User, nextToken: string | null) => {
+    setUser(nextUser);
+    setToken(nextToken);
+    try {
+      localStorage.setItem('solarmind_user', JSON.stringify(nextUser));
+      if (nextToken) {
+        localStorage.setItem('solarmind_token', nextToken);
+      } else {
+        localStorage.removeItem('solarmind_token');
+      }
+    } catch {
+      // Storage can be unavailable in private windows; the in-memory session still works.
+    }
+  };
+
+  const login = async (email: string, password: string): Promise<LoginResult> => {
     try {
       const res = await fetch('/api/v1/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password }),
       });
-      const data = await res.json();
-      if (data.success) {
-        setUser(data.data.user);
-        setToken(data.data.token);
-        localStorage.setItem('solarmind_user', JSON.stringify(data.data.user));
-        localStorage.setItem('solarmind_token', data.data.token);
-        return true;
+      const data = await res.json().catch(() => null);
+
+      if (res.ok && data?.success) {
+        persist(data.data.user, data.data.token);
+        return { ok: true };
       }
-      return false;
+      if (res.status === 401) {
+        return { ok: false, error: 'Wrong email or password.' };
+      }
+      return { ok: false, error: data?.error || `Sign-in failed (HTTP ${res.status}).` };
     } catch {
-      // Demo fallback login
-      loginDemo();
-      return true;
+      return { ok: false, error: 'The API is unreachable, so signing in is not possible right now.' };
     }
   };
 
   const loginDemo = (role: 'ADMIN' | 'ENGINEER' = 'ENGINEER') => {
-    const demoUser: User = {
-      id: role === 'ADMIN' ? 'usr-admin-demo' : 'usr-engineer-demo',
-      name: role === 'ADMIN' ? 'Operations Admin' : 'Tariq Al-Mansoor (PV Field Engineer)',
-      email: role === 'ADMIN' ? 'admin@solarmind.ai' : 'engineer@solarmind.ai',
-      role,
-    };
-    setUser(demoUser);
-    setToken('demo_jwt_token_solarmind_2026');
-    localStorage.setItem('solarmind_user', JSON.stringify(demoUser));
-    localStorage.setItem('solarmind_token', 'demo_jwt_token_solarmind_2026');
+    persist(
+      role === 'ADMIN'
+        ? {
+            id: 'usr-admin-demo',
+            name: 'Operations Admin',
+            email: 'admin@solarmind.ai',
+            role: 'ADMIN',
+          }
+        : DEMO_USER,
+      null
+    );
   };
 
   const logout = () => {
     setUser(null);
     setToken(null);
-    localStorage.removeItem('solarmind_user');
-    localStorage.removeItem('solarmind_token');
+    try {
+      localStorage.removeItem('solarmind_user');
+      localStorage.removeItem('solarmind_token');
+    } catch {
+      // ignore
+    }
   };
 
   return (
@@ -82,6 +124,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         user,
         token,
         isAuthenticated: !!user,
+        isDemo,
         login,
         loginDemo,
         logout,

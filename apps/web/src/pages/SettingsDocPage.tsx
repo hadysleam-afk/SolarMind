@@ -19,9 +19,13 @@ import { DemoBadge } from '../components/common/DemoBadge';
 
 export const SettingsDocPage: React.FC = () => {
   const { t } = useLanguage();
-  const { user, loginDemo } = useAuth();
+  const { user, login, loginDemo, logout, isDemo } = useAuth();
   const [healthData, setHealthData] = useState<any | null>(null);
   const [checking, setChecking] = useState(false);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [signingIn, setSigningIn] = useState(false);
+  const [signInError, setSignInError] = useState<string | null>(null);
 
   const checkHealth = async () => {
     setChecking(true);
@@ -45,6 +49,19 @@ export const SettingsDocPage: React.FC = () => {
   useEffect(() => {
     checkHealth();
   }, []);
+
+  const handleSignIn = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSigningIn(true);
+    setSignInError(null);
+    const result = await login(email.trim(), password);
+    setSigningIn(false);
+    if (!result.ok) {
+      setSignInError(result.error || 'Sign-in failed.');
+      return;
+    }
+    setPassword('');
+  };
 
   const endpoints = [
     { method: 'POST', path: '/api/v1/inspections', desc: 'Uploads inspection image, triggers PyTorch inference, persists record' },
@@ -124,21 +141,35 @@ export const SettingsDocPage: React.FC = () => {
             </div>
           </div>
 
-          {/* User Profile & Demo Switcher */}
+          {/* User Session, Sign-in & Role Authorization */}
           <div className="glass-panel rounded-2xl p-6 border border-solar-navy-border space-y-4">
-            <h3 className="font-bold text-white text-base">User Session & Role Authorization</h3>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-bold text-white text-base">{t('sessionCardTitle')}</h3>
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                  isDemo
+                    ? 'bg-solar-amber/15 text-solar-amber border-solar-amber/30'
+                    : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                }`}
+              >
+                {isDemo ? t('demoSessionLabel') : t('realSessionLabel')}
+              </span>
+            </div>
+
             {user && (
               <div className="p-4 rounded-xl bg-solar-navy-deep border border-solar-navy-border space-y-2 text-xs">
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Authenticated Name:</span>
-                  <span className="font-bold text-white">{user.name}</span>
+                <div className="flex justify-between gap-3">
+                  <span className="text-slate-400">{t('signedInAs')}:</span>
+                  <span className="font-bold text-white text-end">{user.name}</span>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Email Address:</span>
-                  <span className="text-solar-teal font-mono">{user.email}</span>
+                <div className="flex justify-between gap-3">
+                  <span className="text-slate-400">{t('emailLabel')}:</span>
+                  <span className="text-solar-teal font-mono text-end" dir="ltr">
+                    {user.email}
+                  </span>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Role Privilege:</span>
+                <div className="flex justify-between gap-3">
+                  <span className="text-slate-400">{t('roleLabel')}:</span>
                   <span className="px-2 py-0.5 rounded bg-solar-navy-light text-white font-mono font-bold">
                     {user.role}
                   </span>
@@ -146,8 +177,73 @@ export const SettingsDocPage: React.FC = () => {
               </div>
             )}
 
-            <div className="flex items-center gap-2 pt-2">
-              <span className="text-xs text-slate-400">Switch Demo Role:</span>
+            {isDemo ? (
+              <form onSubmit={handleSignIn} className="space-y-3 text-xs">
+                <div>
+                  <h4 className="font-bold text-white text-sm">{t('signInTitle')}</h4>
+                  <p className="text-[11px] text-slate-400 leading-relaxed mt-1">{t('signInSubtitle')}</p>
+                </div>
+
+                {signInError && (
+                  <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-300 text-[11px] flex items-start gap-2">
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                    <span>{signInError}</span>
+                  </div>
+                )}
+
+                <div>
+                  <label className="text-slate-300" htmlFor="signin-email">
+                    {t('emailLabel')}
+                  </label>
+                  <input
+                    id="signin-email"
+                    type="email"
+                    autoComplete="username"
+                    required
+                    value={email}
+                    onChange={e => setEmail(e.target.value)}
+                    placeholder="engineer@solarmind.ai"
+                    className="w-full mt-1 bg-solar-navy-card border border-solar-navy-border rounded-xl px-3 py-2 text-white font-mono"
+                    dir="ltr"
+                  />
+                </div>
+                <div>
+                  <label className="text-slate-300" htmlFor="signin-password">
+                    {t('passwordLabel')}
+                  </label>
+                  <input
+                    id="signin-password"
+                    type="password"
+                    autoComplete="current-password"
+                    required
+                    value={password}
+                    onChange={e => setPassword(e.target.value)}
+                    className="w-full mt-1 bg-solar-navy-card border border-solar-navy-border rounded-xl px-3 py-2 text-white font-mono"
+                    dir="ltr"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={signingIn}
+                  className={`w-full py-2 rounded-xl font-bold text-white ${
+                    signingIn ? 'bg-slate-600 cursor-not-allowed' : 'bg-solar-teal hover:bg-solar-teal-hover'
+                  }`}
+                >
+                  {signingIn ? t('loading') : t('signIn')}
+                </button>
+                <p className="text-[10px] text-slate-500 leading-relaxed">{t('seedPasswordNote')}</p>
+              </form>
+            ) : (
+              <button
+                onClick={logout}
+                className="w-full py-2 rounded-xl bg-solar-navy-light text-slate-200 hover:text-white border border-solar-navy-border text-xs font-semibold"
+              >
+                {t('signOut')}
+              </button>
+            )}
+
+            <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-solar-navy-border/60">
+              <span className="text-xs text-slate-400">{t('switchDemoRole')}:</span>
               <button
                 onClick={() => loginDemo('ENGINEER')}
                 className="px-3 py-1 rounded-lg bg-solar-navy-light text-xs font-semibold text-slate-200 hover:text-white border border-solar-navy-border"

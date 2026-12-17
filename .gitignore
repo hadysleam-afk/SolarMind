@@ -1,8 +1,10 @@
 node_modules/
 dist/
 build/
+# Environment files. Real secrets never get committed; .env.example is the template.
 .env
-.env.local
+.env.*
+!.env.example
 *.log
 npm-debug.log*
 yarn-debug.log*
@@ -26,8 +28,8 @@ downloads/
 .coverage
 eggs/
 .eggs/
-lib/
-lib64/
+/lib/
+/lib64/
 parts/
 sdist/
 var/

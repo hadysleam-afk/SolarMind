@@ -1,29 +1,30 @@
 import React, { useState, useEffect } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   Layers,
   Plus,
   MapPin,
-  Calendar,
-  Zap,
-  CheckCircle2,
-  AlertTriangle,
-  Wrench,
   Search,
-  Filter,
-  Eye,
+  AlertCircle,
+  Camera,
+  FileText,
 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
+import { useAuth } from '../context/AuthContext';
 import { api } from '../api/client';
-import { DemoBadge } from '../components/common/DemoBadge';
 
 export const AssetManagementPage: React.FC = () => {
-  const { t } = useLanguage();
+  const { t, isRtl } = useLanguage();
+  const { isDemo } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [sites, setSites] = useState<any[]>([]);
   const [panels, setPanels] = useState<any[]>([]);
   const [selectedSiteId, setSelectedSiteId] = useState<string>('all');
-  const [searchTerm, setSearchTerm] = useState<string>('');
+  const [searchTerm, setSearchTerm] = useState<string>(searchParams.get('panel') || '');
   const [showAddSiteModal, setShowAddSiteModal] = useState(false);
   const [showAddPanelModal, setShowAddPanelModal] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   // New site form state
   const [newSiteName, setNewSiteName] = useState('');
@@ -59,63 +60,55 @@ export const AssetManagementPage: React.FC = () => {
   const handleCreateSite = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newSiteName || !newSiteLocation) return;
-    try {
-      await fetch('/api/v1/sites', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: newSiteName,
-          location: newSiteLocation,
-          capacityKw: parseFloat(newSiteCapacity),
-          installationDate: new Date().toISOString(),
-        }),
-      });
-    } catch {}
+    setSaving(true);
+    setSaveError(null);
+    const { site, error } = await api.createSite({
+      name: newSiteName,
+      location: newSiteLocation,
+      capacityKw: parseFloat(newSiteCapacity),
+      installationDate: new Date().toISOString(),
+    });
+    setSaving(false);
+
+    if (!site) {
+      // The record was not stored, so the list must not pretend it was.
+      setSaveError(error || 'Could not save the site.');
+      return;
+    }
+
+    setSites(prev => [{ ...site, panelCount: 0 }, ...prev]);
     setShowAddSiteModal(false);
-    setSites(prev => [
-      ...prev,
-      {
-        id: `site-${Date.now()}`,
-        name: newSiteName,
-        location: newSiteLocation,
-        capacityKw: parseFloat(newSiteCapacity),
-        panelCount: 0,
-      },
-    ]);
+    setNewSiteName('');
+    setNewSiteLocation('');
   };
 
   const handleCreatePanel = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newPanelCode) return;
-    const targetSiteId = sites.length > 0 ? sites[0].id : 'site-1';
-    try {
-      await fetch('/api/v1/panels', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          siteId: targetSiteId,
-          panelCode: newPanelCode,
-          manufacturer: newManufacturer,
-          modelNumber: newModelNumber,
-          ratedPowerWatts: parseFloat(newRatedPower),
-          status: 'ACTIVE',
-        }),
-      });
-    } catch {}
-    setShowAddPanelModal(false);
+    if (!newPanelCode || sites.length === 0) return;
+    const targetSite = sites[0];
+    setSaving(true);
+    setSaveError(null);
+    const { panel, error } = await api.createPanel({
+      siteId: targetSite.id,
+      panelCode: newPanelCode,
+      manufacturer: newManufacturer,
+      modelNumber: newModelNumber,
+      ratedPowerWatts: parseFloat(newRatedPower),
+      status: 'ACTIVE',
+    });
+    setSaving(false);
+
+    if (!panel) {
+      setSaveError(error || 'Could not register the module.');
+      return;
+    }
+
     setPanels(prev => [
+      { ...panel, site: { name: targetSite.name } },
       ...prev,
-      {
-        id: `p-${Date.now()}`,
-        siteId: targetSiteId,
-        panelCode: newPanelCode,
-        manufacturer: newManufacturer,
-        modelNumber: newModelNumber,
-        ratedPowerWatts: parseFloat(newRatedPower),
-        status: 'ACTIVE',
-        site: { name: sites[0]?.name || 'Primary Array' },
-      },
     ]);
+    setShowAddPanelModal(false);
+    setNewPanelCode('');
   };
 
   return (
@@ -130,14 +123,20 @@ export const AssetManagementPage: React.FC = () => {
         </div>
         <div className="flex items-center gap-2">
           <button
-            onClick={() => setShowAddSiteModal(true)}
+            onClick={() => {
+              setSaveError(null);
+              setShowAddSiteModal(true);
+            }}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-solar-navy-light text-slate-200 hover:text-white border border-solar-navy-border text-xs font-semibold transition-colors"
           >
             <Plus className="w-3.5 h-3.5 text-solar-teal" />
             <span>Add Solar Site</span>
           </button>
           <button
-            onClick={() => setShowAddPanelModal(true)}
+            onClick={() => {
+              setSaveError(null);
+              setShowAddPanelModal(true);
+            }}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-solar-teal hover:bg-solar-teal-hover text-white text-xs font-bold shadow-glow transition-all"
           >
             <Plus className="w-3.5 h-3.5" />
@@ -145,6 +144,36 @@ export const AssetManagementPage: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {isDemo && (
+        <div className="p-3.5 rounded-xl bg-solar-amber/10 border border-solar-amber/30 text-solar-amber text-xs flex flex-wrap items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{t('assetsDemoNote')}</span>
+          <Link to="/settings" className="underline font-semibold">
+            {t('signInHere')}
+          </Link>
+        </div>
+      )}
+
+      {searchParams.get('panel') && (
+        <div className="flex items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-solar-teal/15 text-solar-teal border border-solar-teal/30 text-[11px] font-mono">
+            <FileText className="w-3 h-3" />
+            {searchParams.get('panel')}
+          </span>
+          <button
+            onClick={() => {
+              const next = new URLSearchParams(searchParams);
+              next.delete('panel');
+              setSearchParams(next);
+              setSearchTerm('');
+            }}
+            className="text-[11px] font-semibold text-slate-400 hover:text-white"
+          >
+            {t('clearFilter')}
+          </button>
+        </div>
+      )}
 
       {/* Sites Summary Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -166,12 +195,12 @@ export const AssetManagementPage: React.FC = () => {
                   <span>{site.location}</span>
                 </p>
               </div>
-              <span className="text-xs font-mono font-bold text-solar-teal">
+              <span className="text-xs font-mono font-bold text-solar-teal" dir="ltr">
                 {(site.capacityKw / 1000).toFixed(1)} MW
               </span>
             </div>
             <div className="mt-4 pt-3 border-t border-solar-navy-border/60 flex items-center justify-between text-xs text-slate-400">
-              <span>{site.panelCount || 42} Registered Modules</span>
+              <span>{site.panelCount ?? 0} Registered Modules</span>
               <span className="text-solar-teal font-medium text-[11px]">Filter View →</span>
             </div>
           </div>
@@ -181,13 +210,13 @@ export const AssetManagementPage: React.FC = () => {
       {/* Search & Filter Toolbar */}
       <div className="glass-panel rounded-2xl p-4 border border-solar-navy-border flex flex-col sm:flex-row items-center justify-between gap-4">
         <div className="relative w-full sm:w-80">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             placeholder="Search module code, brand, model..."
             value={searchTerm}
             onChange={e => setSearchTerm(e.target.value)}
-            className="w-full pl-9 pr-4 py-2 bg-solar-navy-deep border border-solar-navy-border rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-solar-teal"
+            className="w-full ps-9 pe-4 py-2 bg-solar-navy-deep border border-solar-navy-border rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-solar-teal"
           />
         </div>
 
@@ -218,7 +247,7 @@ export const AssetManagementPage: React.FC = () => {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-xs text-left">
+          <table className="w-full text-xs text-start">
             <thead className="text-[11px] uppercase tracking-wider text-slate-400 bg-solar-navy-deep/60 border-b border-solar-navy-border">
               <tr>
                 <th className="px-4 py-3">Asset Code</th>
@@ -227,16 +256,27 @@ export const AssetManagementPage: React.FC = () => {
                 <th className="px-4 py-3">STC Power</th>
                 <th className="px-4 py-3">Operational Status</th>
                 <th className="px-4 py-3">Solar Site</th>
-                <th className="px-4 py-3 text-right">Actions</th>
+                <th className="px-4 py-3 text-end">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-solar-navy-border/40">
+              {filteredPanels.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="px-4 py-10 text-center text-slate-400 text-xs">
+                    No modules match this filter.
+                  </td>
+                </tr>
+              )}
               {filteredPanels.map(p => (
                 <tr key={p.id} className="hover:bg-solar-navy-light/40 transition-colors">
                   <td className="px-4 py-3.5 font-bold font-mono text-white">{p.panelCode}</td>
                   <td className="px-4 py-3.5 text-slate-300">{p.manufacturer}</td>
                   <td className="px-4 py-3.5 font-mono text-slate-300">{p.modelNumber}</td>
-                  <td className="px-4 py-3.5 font-mono text-solar-teal">{p.ratedPowerWatts} W</td>
+                  <td className="px-4 py-3.5 font-mono text-solar-teal">
+                    <span dir="ltr" className="inline-block">
+                      {p.ratedPowerWatts} W
+                    </span>
+                  </td>
                   <td className="px-4 py-3.5">
                     <span
                       className={`px-2 py-0.5 rounded text-[10px] font-semibold ${
@@ -251,13 +291,21 @@ export const AssetManagementPage: React.FC = () => {
                     </span>
                   </td>
                   <td className="px-4 py-3.5 text-slate-400">{p.site?.name || 'Helios Array'}</td>
-                  <td className="px-4 py-3.5 text-right space-x-2">
-                    <button
-                      onClick={() => alert(`Asset Details for ${p.panelCode}`)}
+                  <td className="px-4 py-3.5 text-end whitespace-nowrap space-x-3">
+                    <Link
+                      to={`/reports?panel=${encodeURIComponent(p.panelCode)}`}
                       className="text-solar-teal hover:underline font-semibold"
                     >
-                      View
-                    </button>
+                      {t('viewModuleReadings')}
+                    </Link>
+                    <Link
+                      to={`/studio?panelId=${encodeURIComponent(p.id)}&panelCode=${encodeURIComponent(
+                        p.panelCode
+                      )}`}
+                      className="text-slate-300 hover:text-white hover:underline font-semibold"
+                    >
+                      {t('inspectModule')}
+                    </Link>
                   </td>
                 </tr>
               ))}
@@ -271,6 +319,14 @@ export const AssetManagementPage: React.FC = () => {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
           <div className="glass-panel bg-solar-navy-deep rounded-2xl p-6 border border-solar-navy-border w-full max-w-md space-y-4">
             <h3 className="font-bold text-white text-lg">Add New Solar Site</h3>
+            {saveError && (
+              <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-300 text-[11px] flex items-start gap-2">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                <span>
+                  <strong className="font-semibold">{t('saveFailedTitle')}:</strong> {saveError}
+                </span>
+              </div>
+            )}
             <form onSubmit={handleCreateSite} className="space-y-3 text-xs">
               <div>
                 <label className="text-slate-300">Site Name</label>
@@ -314,9 +370,12 @@ export const AssetManagementPage: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl bg-solar-teal text-white font-bold"
+                  disabled={saving}
+                  className={`px-4 py-2 rounded-xl text-white font-bold ${
+                    saving ? 'bg-slate-600 cursor-not-allowed' : 'bg-solar-teal'
+                  }`}
                 >
-                  Create Site
+                  {saving ? t('loading') : 'Create Site'}
                 </button>
               </div>
             </form>
@@ -329,6 +388,14 @@ export const AssetManagementPage: React.FC = () => {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
           <div className="glass-panel bg-solar-navy-deep rounded-2xl p-6 border border-solar-navy-border w-full max-w-md space-y-4">
             <h3 className="font-bold text-white text-lg">Register Solar Module</h3>
+            {saveError && (
+              <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-300 text-[11px] flex items-start gap-2">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                <span>
+                  <strong className="font-semibold">{t('saveFailedTitle')}:</strong> {saveError}
+                </span>
+              </div>
+            )}
             <form onSubmit={handleCreatePanel} className="space-y-3 text-xs">
               <div>
                 <label className="text-slate-300">Asset Code</label>
@@ -381,9 +448,12 @@ export const AssetManagementPage: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl bg-solar-teal text-white font-bold"
+                  disabled={saving}
+                  className={`px-4 py-2 rounded-xl text-white font-bold ${
+                    saving ? 'bg-slate-600 cursor-not-allowed' : 'bg-solar-teal'
+                  }`}
                 >
-                  Save Asset
+                  {saving ? t('loading') : 'Save Asset'}
                 </button>
               </div>
             </form>

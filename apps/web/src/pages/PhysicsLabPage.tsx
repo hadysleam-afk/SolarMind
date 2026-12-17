@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   Calculator,
   Zap,
@@ -10,6 +11,7 @@ import {
   Info,
   CheckCircle2,
   RefreshCw,
+  Camera,
 } from 'lucide-react';
 import {
   LineChart,
@@ -26,7 +28,8 @@ import { MetricCard } from '../components/common/MetricCard';
 import { DemoBadge } from '../components/common/DemoBadge';
 
 export const PhysicsLabPage: React.FC = () => {
-  const { t } = useLanguage();
+  const { t, isRtl } = useLanguage();
+  const [searchParams] = useSearchParams();
 
   // Inputs
   const [voltage, setVoltage] = useState<number>(41.2);
@@ -83,14 +86,38 @@ export const PhysicsLabPage: React.FC = () => {
     calculatePhysics();
   }, [voltage, current, irradiance, panelArea, ambientTemp, noct, tempCoeff]);
 
+  // Accept readings handed over from the inspection studio or a stored report.
+  useEffect(() => {
+    const v = parseFloat(searchParams.get('voltage') || '');
+    const i = parseFloat(searchParams.get('current') || '');
+    const g = parseFloat(searchParams.get('irradiance') || '');
+    const amb = parseFloat(searchParams.get('ambient') || '');
+    const area = parseFloat(searchParams.get('area') || '');
+    if (!Number.isNaN(v)) setVoltage(v);
+    if (!Number.isNaN(i)) setCurrent(i);
+    if (!Number.isNaN(g)) setIrradiance(g);
+    if (!Number.isNaN(amb)) setAmbientTemp(amb);
+    if (!Number.isNaN(area)) setPanelArea(area);
+  }, [searchParams]);
+
   return (
     <div className="space-y-8">
       {/* Page Header */}
-      <div className="pb-4 border-b border-solar-navy-border/80">
-        <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
-          {t('physicsTitle')}
-        </h1>
-        <p className="text-sm text-slate-400 mt-1 max-w-3xl">{t('physicsSubtitle')}</p>
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-4 border-b border-solar-navy-border/80">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+            {t('physicsTitle')}
+          </h1>
+          <p className="text-sm text-slate-400 mt-1 max-w-3xl">{t('physicsSubtitle')}</p>
+        </div>
+        <Link
+          to={`/studio?voltage=${voltage}&current=${current}&irradiance=${irradiance}&ambient=${ambientTemp}`}
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-solar-teal hover:bg-solar-teal-hover text-white text-xs font-bold shadow-glow transition-all shrink-0"
+        >
+          <Camera className="w-3.5 h-3.5" />
+          <span>{t('useInStudio')}</span>
+          <ArrowRight className={`w-3.5 h-3.5 ${isRtl ? 'rotate-180' : ''}`} />
+        </Link>
       </div>
 
       {/* Governing Equations Cards */}
@@ -208,7 +235,8 @@ export const PhysicsLabPage: React.FC = () => {
                     type="number"
                     value={ambientTemp}
                     onChange={e => setAmbientTemp(parseFloat(e.target.value))}
-                    className="w-full mt-1 bg-solar-navy-deep border border-solar-navy-border rounded-lg px-2 py-1 text-white text-xs font-mono"
+                    dir="ltr"
+                    className="w-full mt-1 bg-solar-navy-deep border border-solar-navy-border rounded-lg px-2 py-1 text-white text-xs font-mono text-left"
                   />
                 </div>
                 <div>
@@ -217,7 +245,8 @@ export const PhysicsLabPage: React.FC = () => {
                     type="number"
                     value={noct}
                     onChange={e => setNoct(parseFloat(e.target.value))}
-                    className="w-full mt-1 bg-solar-navy-deep border border-solar-navy-border rounded-lg px-2 py-1 text-white text-xs font-mono"
+                    dir="ltr"
+                    className="w-full mt-1 bg-solar-navy-deep border border-solar-navy-border rounded-lg px-2 py-1 text-white text-xs font-mono text-left"
                   />
                 </div>
                 <div>
@@ -227,7 +256,8 @@ export const PhysicsLabPage: React.FC = () => {
                     step="0.01"
                     value={tempCoeff}
                     onChange={e => setTempCoeff(parseFloat(e.target.value))}
-                    className="w-full mt-1 bg-solar-navy-deep border border-solar-navy-border rounded-lg px-2 py-1 text-white text-xs font-mono"
+                    dir="ltr"
+                    className="w-full mt-1 bg-solar-navy-deep border border-solar-navy-border rounded-lg px-2 py-1 text-white text-xs font-mono text-left"
                   />
                 </div>
               </div>
@@ -242,7 +272,9 @@ export const PhysicsLabPage: React.FC = () => {
               <div className="glass-panel rounded-xl p-4 border border-solar-navy-border space-y-1">
                 <span className="text-[10px] uppercase font-bold text-slate-400">Electrical Power</span>
                 <p className="text-xl font-extrabold text-white font-mono">
-                  {result.electrical_power_watts} W
+                  <span dir="ltr" className="inline-block">
+                    {result.electrical_power_watts} W
+                  </span>
                 </p>
                 <p className="text-[10px] text-solar-teal font-mono">{result.electrical_power_kw} kW</p>
               </div>
@@ -250,7 +282,9 @@ export const PhysicsLabPage: React.FC = () => {
               <div className="glass-panel rounded-xl p-4 border border-solar-navy-border space-y-1">
                 <span className="text-[10px] uppercase font-bold text-slate-400">Solar Input Power</span>
                 <p className="text-xl font-extrabold text-white font-mono">
-                  {result.solar_input_power_watts} W
+                  <span dir="ltr" className="inline-block">
+                    {result.solar_input_power_watts} W
+                  </span>
                 </p>
                 <p className="text-[10px] text-solar-amber font-mono">{result.solar_input_power_kw} kW</p>
               </div>
@@ -262,7 +296,9 @@ export const PhysicsLabPage: React.FC = () => {
                     result.exceeds_shockley_queisser ? 'text-rose-400' : 'text-solar-teal'
                   }`}
                 >
-                  {result.instantaneous_efficiency_percent}%
+                  <span dir="ltr" className="inline-block">
+                    {result.instantaneous_efficiency_percent}%
+                  </span>
                 </p>
                 <p className="text-[10px] text-slate-400">P_out / P_in</p>
               </div>
@@ -270,7 +306,9 @@ export const PhysicsLabPage: React.FC = () => {
               <div className="glass-panel rounded-xl p-4 border border-solar-navy-border space-y-1">
                 <span className="text-[10px] uppercase font-bold text-slate-400">Cell Temp (NOCT)</span>
                 <p className="text-xl font-extrabold text-cyan-400 font-mono">
-                  {result.cell_temperature_celsius}°C
+                  <span dir="ltr" className="inline-block">
+                    {result.cell_temperature_celsius}°C
+                  </span>
                 </p>
                 <p className="text-[10px] text-slate-400">STC: 25.0°C</p>
               </div>
@@ -367,9 +405,9 @@ export const PhysicsLabPage: React.FC = () => {
               </span>
               <ul className="space-y-1 text-slate-300 text-[11px]">
                 {result.notes.map((note, idx) => (
-                  <li key={idx} className="flex items-start gap-1.5">
+                  <li key={idx} className="flex items-start gap-1.5" dir="ltr">
                     <span className="text-solar-teal">•</span>
-                    <span>{note}</span>
+                    <span className="text-start">{note}</span>
                   </li>
                 ))}
               </ul>
