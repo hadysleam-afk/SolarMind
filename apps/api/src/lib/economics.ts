@@ -235,6 +235,11 @@ export interface PriorityInput {
   pricePerKwh: number | null;
   /** The site's currency, when it has one. */
   currency?: string | null;
+  /**
+   * Peak sun hours the site actually produces per kW per day. Turns the affected
+   * capacity into energy: without it a kW-day would be read as 24 kWh of sunlight.
+   */
+  specificYieldKwhPerKwpPerDay?: number | null;
 }
 
 export interface PriorityItem {
@@ -245,6 +250,8 @@ export interface PriorityItem {
   severity: number;
   affectedCapacityKw: number;
   daysOpen: number;
+  /** Energy the fault costs per day, kWh. */
+  dailyEnergyLossKwh: number;
   dailyLoss: number | null;
   expectedLoss: number | null;
   currency: string | null;
@@ -253,7 +260,11 @@ export interface PriorityItem {
 
 /**
  * Expected revenue lost while a fault stays open:
- * severity × affected capacity (kW) × price per kWh × days open.
+ * severity × affected capacity (kW) × peak sun hours per day × price per kWh × days open.
+ *
+ * The sun-hours factor is the site's own specific yield (default 4.5 kWh per kW per day,
+ * editable per site), so the money figure is energy the array would have made, not
+ * 24 hours of rated output.
  *
  * Ranking works without a price (severity × capacity × days); the money figure is
  * only produced when the customer has entered a price, and is null otherwise rather
@@ -268,7 +279,9 @@ export const rankPriorities = (
     const severity = severityFor(item.predictedClass);
     const affectedCapacityKw = item.ratedPowerWatts / 1000;
     const daysOpen = Math.max(0, Math.floor(((item.now ?? now).getTime() - item.inspectionDate.getTime()) / 86400000));
-    const dailyLoss = item.pricePerKwh === null ? null : severity * affectedCapacityKw * item.pricePerKwh;
+    const sunHours = item.specificYieldKwhPerKwpPerDay ?? DEFAULT_SPECIFIC_YIELD;
+    const dailyEnergyLossKwh = severity * affectedCapacityKw * sunHours;
+    const dailyLoss = item.pricePerKwh === null ? null : dailyEnergyLossKwh * item.pricePerKwh;
     const expectedLoss = dailyLoss === null ? null : dailyLoss * daysOpen;
 
     return {
@@ -279,6 +292,7 @@ export const rankPriorities = (
       severity,
       affectedCapacityKw,
       daysOpen,
+      dailyEnergyLossKwh,
       dailyLoss,
       expectedLoss,
       currency: item.currency ?? currency,

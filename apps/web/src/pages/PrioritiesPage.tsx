@@ -102,6 +102,9 @@ export const PrioritiesPage: React.FC = () => {
                     <td className="px-3 py-3 font-mono text-slate-300">{item.daysOpen}</td>
                     <td className="px-3 py-3 font-mono text-slate-300">
                       {item.dailyLoss === null ? '—' : `${item.dailyLoss.toFixed(2)} ${item.currency || ''}`}
+                      {item.dailyEnergyLossKwh ? (
+                        <span className="block text-[10px] text-slate-500">{item.dailyEnergyLossKwh.toFixed(2)} kWh</span>
+                      ) : null}
                     </td>
                     <td className="px-3 py-3 font-mono font-bold text-solar-amber">
                       {item.expectedLoss === null ? '—' : `${item.expectedLoss.toFixed(2)} ${item.currency || ''}`}

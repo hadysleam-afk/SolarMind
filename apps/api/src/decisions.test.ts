@@ -255,9 +255,10 @@ describe('fault priorities', () => {
     expect(items).toHaveLength(2);
     expect(items[0].predictedClass).toBe('Electrical-Damage');
     expect(items[0].rank).toBe(1);
-    // 0.35 × 0.4 kW × 0.2 per kWh = 0.028 per day, 10 days open = 0.28
-    expect(items[0].dailyLoss).toBeCloseTo(0.028, 6);
-    expect(items[0].expectedLoss).toBeCloseTo(0.28, 6);
+    // 0.35 × 0.4 kW × 4.5 sun-hours × 0.2 per kWh = 0.126 per day, 10 days open = 1.26
+    expect(items[0].dailyEnergyLossKwh).toBeCloseTo(0.63, 6);
+    expect(items[0].dailyLoss).toBeCloseTo(0.126, 6);
+    expect(items[0].expectedLoss).toBeCloseTo(1.26, 6);
     expect(items[0].currency).toBe('EGP');
     // The newer but milder fault comes second
     expect(items[1].predictedClass).toBe('Dusty');

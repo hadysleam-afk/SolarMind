@@ -166,9 +166,10 @@ describe('fault ranking', () => {
     expect(first.severity).toBe(0.6);
     expect(first.affectedCapacityKw).toBe(0.4);
     expect(first.daysOpen).toBe(2);
-    // 0.6 × 0.4 kW × 5 = 1.2 per day, × 2 days = 2.4
-    close(first.dailyLoss, 1.2);
-    close(first.expectedLoss, 2.4);
+    // 0.6 × 0.4 kW × 4.5 sun-hours = 1.08 kWh a day, × 5 per kWh = 5.4, × 2 days = 10.8
+    close(first.dailyEnergyLossKwh, 1.08);
+    close(first.dailyLoss, 5.4);
+    close(first.expectedLoss, 10.8);
     expect(first.currency).toBe('EGP');
   });
 
@@ -179,9 +180,9 @@ describe('fault ranking', () => {
     );
     expect(ranked[0].inspectionId).toBe('old');
     expect(ranked[0].rank).toBe(1);
-    // Electrical: 0.35 × 0.4 × 5 × 30 = 21 vs Physical: 0.6 × 0.4 × 5 × 2 = 2.4
-    close(ranked[0].expectedLoss, 21);
-    close(ranked[1].expectedLoss, 2.4);
+    // Electrical: 0.35 × 0.4 × 4.5 × 5 × 30 = 94.5 vs Physical: 0.6 × 0.4 × 4.5 × 5 × 2 = 10.8
+    close(ranked[0].expectedLoss, 94.5);
+    close(ranked[1].expectedLoss, 10.8);
   });
 
   it('ranks without a price but refuses to state money', () => {
@@ -195,6 +196,16 @@ describe('fault ranking', () => {
     expect(ranked[0].inspectionId).toBe('a');
     expect(ranked[0].expectedLoss).toBeNull();
     expect(ranked[0].dailyLoss).toBeNull();
+  });
+
+  it('uses the site\'s own sun hours instead of the default', () => {
+    const [item5] = rankPriorities(
+      [{ ...item('a', 'Physical-Damage', 400, 1), specificYieldKwhPerKwpPerDay: 6 }],
+      'EGP'
+    );
+    // 0.6 × 0.4 kW × 6 = 1.44 kWh a day, × 5 = 7.2
+    close(item5.dailyEnergyLossKwh, 1.44);
+    close(item5.dailyLoss, 7.2);
   });
 
   it('scores a clean module at zero severity', () => {

@@ -282,7 +282,7 @@ export const translations = {
     prioritiesDaily: "Loss per day",
     prioritiesExpected: "Expected loss",
     prioritiesUnknown: "Unclassified",
-    prioritiesFormula: "Expected loss = severity of the defect × the module's rated capacity × your price per kWh × days the fault has been open. Severity per defect class is a documented default, shown in the table.",
+    prioritiesFormula: "Expected loss = severity of the defect × the module's rated capacity × the sun hours your site actually produces per day × your price per kWh × days the fault has been open. Sun hours default to 4.5 per kW per day until you enter your site's own figure, and severity per defect class is a documented default.",
   },
   ar: {
     // Nav
@@ -565,6 +565,6 @@ export const translations = {
     prioritiesDaily: "خسارة/يوم",
     prioritiesExpected: "الخسارة المتوقعة",
     prioritiesUnknown: "غير مصنّف",
-    prioritiesFormula: "الخسارة المتوقعة = شدة العيب × قدرة اللوح × سعر الكيلوواط بتاعك × عدد أيام فتح العيب. شدة كل نوع عيب قيمة افتراضية موثّقة وموجودة في الجدول.",
+    prioritiesFormula: "الخسارة المتوقعة = شدة العيب × قدرة اللوح × ساعات الشمس اللي موقعك بيشتغل فيها فعلاً في اليوم × سعر الكيلوواط بتاعك × عدد أيام فتح العيب. ساعات الشمس قيمتها الافتراضية ٤.٥ لكل كيلوواط في اليوم لحد ما تدخل رقم موقعك، وشدة كل نوع عيب قيمة افتراضية موثّقة.",
   },
 };
