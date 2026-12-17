@@ -33,13 +33,14 @@ model Organization {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  memberships  Membership[]
-  invitations  Invitation[]
-  sites        SolarSite[]
-  panels       SolarPanel[]
-  inspections  Inspection[]
-  measurements Measurement[]
-  maintenance  MaintenanceRecord[]
+  memberships   Membership[]
+  invitations   Invitation[]
+  sites         SolarSite[]
+  panels        SolarPanel[]
+  inspections   Inspection[]
+  measurements  Measurement[]
+  maintenance   MaintenanceRecord[]
+  siteEconomics SiteEconomics[]
 
   @@map("organizations")
 }
@@ -94,7 +95,8 @@ model SolarSite {
   createdAt        DateTime     @default(now())
   updatedAt        DateTime     @updatedAt
 
-  panels SolarPanel[]
+  panels    SolarPanel[]
+  economics SiteEconomics?
 
   @@index([orgId])
   @@map("solar_sites")
@@ -211,6 +213,27 @@ model MaintenanceRecord {
 
   @@index([orgId])
   @@map("maintenance_records")
+}
+
+/// What electricity and cleaning cost this site, in the customer's own currency.
+/// Every figure here is entered by the customer; nothing is assumed.
+model SiteEconomics {
+  id                           String       @id @default(uuid())
+  siteId                       String       @unique
+  site                         SolarSite    @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  orgId                        String
+  org                          Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  currency                     String       @default("USD")
+  pricePerKwh                  Float
+  cleaningCostPerVisit         Float
+  specificYieldKwhPerKwpPerDay Float?
+  soilingRatePerDay            Float?
+  currentIntervalDays          Int?
+  createdAt                    DateTime     @default(now())
+  updatedAt                    DateTime     @updatedAt
+
+  @@index([orgId])
+  @@map("site_economics")
 }
 
 model ModelVersion {

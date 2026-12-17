@@ -524,6 +524,44 @@ export const api = {
     }
   },
 
+  async getCleaningDecision(siteId: string): Promise<any> {
+    const res = await fetch(`${API_BASE}/decisions/cleaning?siteId=${encodeURIComponent(siteId)}`, {
+      headers: authHeaders(),
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(json?.error || `Could not load the cleaning decision (HTTP ${res.status})`);
+    return json.data;
+  },
+
+  async saveCleaningEconomics(
+    siteId: string,
+    payload: {
+      currency: string;
+      pricePerKwh: number;
+      cleaningCostPerVisit: number;
+      specificYieldKwhPerKwpPerDay?: number;
+      soilingRatePerDay?: number;
+      currentIntervalDays?: number;
+    }
+  ): Promise<any> {
+    const res = await fetch(`${API_BASE}/decisions/cleaning?siteId=${encodeURIComponent(siteId)}`, {
+      method: 'PUT',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(json?.error || `Could not save the economics (HTTP ${res.status})`);
+    return json.data;
+  },
+
+  async getPriorities(siteId?: string): Promise<any> {
+    const qs = siteId ? `?siteId=${encodeURIComponent(siteId)}` : '';
+    const res = await fetch(`${API_BASE}/decisions/priorities${qs}`, { headers: authHeaders() });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(json?.error || `Could not load the priorities (HTTP ${res.status})`);
+    return json.data;
+  },
+
   async getOrg(): Promise<{
     organization: { id: string; name: string };
     role: string;
