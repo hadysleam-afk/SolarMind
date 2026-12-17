@@ -2,13 +2,21 @@
 // It is generated per run and never written anywhere.
 process.env.JWT_SECRET = require('crypto').randomBytes(32).toString('hex');
 
-// Tests always use their own throwaway SQLite file and upload directory in the
-// system temp folder. They never touch the development database or apps/api/uploads.
+// Tests always use their own throwaway PostgreSQL database and upload directory.
+// They never touch the development or production database, or apps/api/uploads.
 const path = require('path');
 const os = require('os');
 
 process.env.NODE_ENV = 'test';
-process.env.DATABASE_URL = `file:${path.join(os.tmpdir(), 'solarmind-jest.db')}`;
+
+const testDatabaseUrl = process.env.TEST_DATABASE_URL;
+if (!testDatabaseUrl || !/^postgres(ql)?:\/\//i.test(testDatabaseUrl)) {
+  throw new Error(
+    'Tests need a PostgreSQL database of their own: set TEST_DATABASE_URL ' +
+      '(for example postgresql://user:pass@host/solarmind_test?sslmode=require).',
+  );
+}
+process.env.DATABASE_URL = testDatabaseUrl;
 process.env.UPLOAD_DIR = path.join(os.tmpdir(), 'solarmind-jest-uploads');
 
 // Tests never reach the network: the AI/physics microservice is stubbed as offline,
