@@ -22,7 +22,7 @@ import { useAuth } from '../../context/AuthContext';
 
 export const Navbar: React.FC = () => {
   const { t, locale, toggleLocale, isRtl } = useLanguage();
-  const { user, logout, loginDemo } = useAuth();
+  const { user, isDemo } = useAuth();
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [serviceOnline, setServiceOnline] = useState<boolean>(true);
@@ -68,22 +68,23 @@ export const Navbar: React.FC = () => {
                   AI
                 </span>
               </div>
-              <p className="text-[10px] text-slate-400 hidden sm:block font-medium">
+              <p className="text-[10px] text-slate-400 hidden xl:block font-medium">
                 Physics & Vision Platform
               </p>
             </div>
           </Link>
 
           {/* Desktop Navigation */}
-          <nav className="hidden lg:flex items-center gap-1">
+          <nav className="hidden lg:flex items-center gap-0.5 xl:gap-1">
             {navLinks.map(link => {
               const Icon = link.icon;
-              const isActive = location.pathname === link.to;
+              const isActive =
+                location.pathname === link.to || location.pathname.startsWith(`${link.to}/`);
               return (
                 <Link
                   key={link.to}
                   to={link.to}
-                  className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                  className={`flex items-center gap-1.5 px-2 xl:px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${
                     isActive
                       ? 'bg-solar-teal/15 text-solar-teal border border-solar-teal/30'
                       : 'text-slate-300 hover:text-white hover:bg-solar-navy-light/60'
@@ -108,7 +109,7 @@ export const Navbar: React.FC = () => {
               title={serviceOnline ? 'AI & Physics Microservice is running' : 'Demo Mode Active'}
             >
               <Activity className="w-3 h-3 animate-pulse" />
-              <span>{serviceOnline ? 'FastAPI Online' : 'Mock Demo'}</span>
+              <span className="whitespace-nowrap">{serviceOnline ? 'FastAPI Online' : 'Mock Demo'}</span>
             </div>
 
             {/* Language Switcher */}
@@ -127,9 +128,14 @@ export const Navbar: React.FC = () => {
                 <div className="w-7 h-7 rounded-full bg-solar-navy-light border border-solar-teal/40 flex items-center justify-center text-xs font-bold text-solar-teal">
                   {user.name.charAt(0)}
                 </div>
-                <div className="text-left text-xs leading-none">
-                  <p className="font-semibold text-white max-w-[120px] truncate">{user.name}</p>
-                  <span className="text-[10px] text-solar-teal font-mono">{user.role}</span>
+                <div className="text-start text-xs leading-none">
+                  <p className="font-semibold text-white max-w-[110px] truncate" title={user.name}>
+                    {user.name.split('(')[0].trim()}
+                  </p>
+                  <span className="text-[10px] text-solar-teal font-mono">
+                    {user.role}
+                    {isDemo && <span className="text-solar-amber"> · demo</span>}
+                  </span>
                 </div>
               </div>
             )}
@@ -150,7 +156,8 @@ export const Navbar: React.FC = () => {
         <div className="lg:hidden bg-solar-navy-deep border-b border-solar-navy-border px-4 pt-2 pb-4 space-y-1">
           {navLinks.map(link => {
             const Icon = link.icon;
-            const isActive = location.pathname === link.to;
+            const isActive =
+              location.pathname === link.to || location.pathname.startsWith(`${link.to}/`);
             return (
               <Link
                 key={link.to}
