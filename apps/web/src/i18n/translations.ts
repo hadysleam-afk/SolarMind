@@ -136,6 +136,82 @@ export const translations = {
     settingsSubtitle: "Service operational telemetry, API architecture documentation, and model weight deployment guidelines.",
     howToLoadWeights: "How to Deploy Real PyTorch Weights",
     apiEndpoints: "Available REST Endpoints",
+
+    // Shared actions
+    refresh: "Refresh",
+    retry: "Try again",
+    newInspection: "New inspection",
+    clearFilter: "Clear filter",
+    backToReports: "Back to all reports",
+    openReport: "Open report",
+
+    // Inspection history (reports list)
+    scopeMine: "My readings",
+    scopeAll: "All readings",
+    myReadingsTitle: "My inspection readings",
+    allReadingsTitle: "Site-wide inspection readings",
+    readingsCount: "{count} records",
+    allStatuses: "All statuses",
+    allClasses: "All conditions",
+    colDate: "Date",
+    colModule: "Module",
+    colSite: "Site",
+    colClass: "Condition",
+    colConfidence: "Confidence",
+    colStatus: "Status",
+    colOwner: "Recorded by",
+    colAction: "Report",
+    unknownOwner: "Unassigned",
+    emptyReportsTitle: "No readings saved yet",
+    emptyReportsBody: "Every inspection you run is stored against your account and listed here. Run your first inspection to build the history.",
+    demoSessionHistoryNote: "You are browsing with a demo identity, so your own readings cannot be separated from the rest. Sign in to keep a personal history.",
+
+    // Report detail
+    reportNotFoundTitle: "This inspection record does not exist",
+    reportNotFoundBody: "The record may have been deleted, or the link points at an inspection from another database. Open the reports list to pick a stored reading.",
+    reportOfflineNote: "The API is unreachable, so this is a demo sheet and not a stored record.",
+    runOnThisPanel: "New inspection on this module",
+    panelInAssets: "Open module in asset fleet",
+    recordedBy: "Recorded by",
+    reportNotFoundShort: "Record not found",
+
+    // Studio extras
+    openFullReport: "Open full engineering report",
+    sendToPhysicsLab: "Send readings to Physics Lab",
+    recentReadings: "My recent readings",
+    noReadingsYet: "No saved readings yet. Your inspections appear here once the API stores them.",
+    offlineResultNote: "API unreachable: this result is a local demo simulation and was not saved to your history.",
+    prefilledFromPhysics: "Values loaded from the Physics Lab.",
+    prefilledFromAssets: "Module preselected from the asset fleet.",
+
+    // Physics extras
+    useInStudio: "Use these values in AI Studio",
+    valuesSentToStudio: "Values sent to the inspection studio.",
+
+    // Model lab extras
+    runWithModel: "Run inspection with this model",
+
+    // Assets extras
+    assetsDemoNote: "Adding sites and modules needs a signed-in session.",
+    saveFailedTitle: "Not saved",
+    viewModuleReadings: "View readings",
+    inspectModule: "Inspect",
+
+    // Session / sign-in
+    signInTitle: "Sign in to your account",
+    signInSubtitle: "Signing in links every new inspection to your user account and keeps your own reading history separate.",
+    emailLabel: "Email",
+    passwordLabel: "Password",
+    signIn: "Sign in",
+    signOut: "Sign out",
+    signedInAs: "Signed in as",
+    demoSessionLabel: "Demo session",
+    realSessionLabel: "Signed in",
+    signInHere: "Sign in here",
+    seedPasswordNote: "Accounts come from the API seed script. The seed prints each generated password once; set SEED_ADMIN_PASSWORD / SEED_ENGINEER_PASSWORD to choose your own.",
+    switchDemoRole: "Demo identity",
+    sessionCardTitle: "User session & role authorization",
+    roleLabel: "Role",
   },
   ar: {
     // Nav
@@ -272,5 +348,81 @@ export const translations = {
     settingsSubtitle: "مراقبة صحة الخدمات المصغرة، توثيق واجهات API، وطريقة تحميل أوزان النماذج المدربة.",
     howToLoadWeights: "كيفية دمج أوزان PyTorch الحقيقية",
     apiEndpoints: "نقاط نهاية واجهة برمجة التطبيقات (API)",
+
+    // Shared actions
+    refresh: "تحديث",
+    retry: "إعادة المحاولة",
+    newInspection: "فحص جديد",
+    clearFilter: "إلغاء التصفية",
+    backToReports: "رجوع لكل التقارير",
+    openReport: "فتح التقرير",
+
+    // Inspection history (reports list)
+    scopeMine: "قراءاتي",
+    scopeAll: "كل القراءات",
+    myReadingsTitle: "قراءاتي من الفحوصات",
+    allReadingsTitle: "كل قراءات المحطة",
+    readingsCount: "{count} سجلات",
+    allStatuses: "كل الحالات",
+    allClasses: "كل الأصناف",
+    colDate: "التاريخ",
+    colModule: "اللوح",
+    colSite: "الموقع",
+    colClass: "الحالة",
+    colConfidence: "الثقة",
+    colStatus: "المراجعة",
+    colOwner: "سجّلها",
+    colAction: "التقرير",
+    unknownOwner: "غير محدد",
+    emptyReportsTitle: "مفيش قراءات محفوظة لسه",
+    emptyReportsBody: "كل فحص بتشغّله بيتحفظ على حسابك وبيظهر هنا. ابدأ أول فحص عشان يتبني السجل.",
+    demoSessionHistoryNote: "أنت شغّال بهوية تجريبية، فمش ممكن نفصل قراءاتك عن الباقي. سجّل الدخول عشان يبقى لك سجل خاص.",
+
+    // Report detail
+    reportNotFoundTitle: "سجل الفحص ده مش موجود",
+    reportNotFoundBody: "ممكن يكون اتحذف، أو اللينك بيشاور على فحص من قاعدة بيانات تانية. افتح قائمة التقارير واختار قراءة محفوظة.",
+    reportOfflineNote: "الـAPI مش متاح، فالصفحة دي نموذج تجريبي ومش سجل محفوظ.",
+    runOnThisPanel: "فحص جديد على نفس اللوح",
+    panelInAssets: "افتح اللوح في سجل الأصول",
+    recordedBy: "سجّلها",
+    reportNotFoundShort: "السجل غير موجود",
+
+    // Studio extras
+    openFullReport: "افتح التقرير الهندسي الكامل",
+    sendToPhysicsLab: "ابعت القراءات لمختبر الفيزياء",
+    recentReadings: "آخر قراءاتي",
+    noReadingsYet: "مفيش قراءات محفوظة بعد. الفحوصات بتظهر هنا أول ما الـAPI يحفظها.",
+    offlineResultNote: "الـAPI مش متاح: النتيجة دي محاكاة محلية ومش محفوظة في سجلك.",
+    prefilledFromPhysics: "القيم دي جاية من مختبر الفيزياء.",
+    prefilledFromAssets: "اللوح ده متحدد من سجل الأصول.",
+
+    // Physics extras
+    useInStudio: "استخدم القيم دي في استوديو الفحص",
+    valuesSentToStudio: "القيم اتبعتت للاستوديو.",
+
+    // Model lab extras
+    runWithModel: "شغّل فحص بالنموذج ده",
+
+    // Assets extras
+    assetsDemoNote: "إضافة المواقع والألواح محتاجة تسجيل دخول.",
+    saveFailedTitle: "متحفظش",
+    viewModuleReadings: "قراءات اللوح",
+    inspectModule: "افحص",
+
+    // Session / sign-in
+    signInTitle: "تسجيل الدخول لحسابك",
+    signInSubtitle: "تسجيل الدخول بيربط كل فحص جديد بحسابك وبيخلي سجل قراءاتك منفصل.",
+    emailLabel: "البريد الإلكتروني",
+    passwordLabel: "كلمة المرور",
+    signIn: "تسجيل الدخول",
+    signOut: "تسجيل الخروج",
+    signedInAs: "مسجّل باسم",
+    demoSessionLabel: "جلسة تجريبية",
+    realSessionLabel: "مسجّل",
+    signInHere: "سجّل الدخول من هنا",
+    seedPasswordNote: "الحسابات بتتولد من سكربت الـseed. السكربت بيطبع كل باسورد مرة واحدة؛ تقدر تحدد SEED_ADMIN_PASSWORD و SEED_ENGINEER_PASSWORD بنفسك.",
+    switchDemoRole: "هوية تجريبية",
+    sessionCardTitle: "جلسة المستخدم وصلاحيات الدور",
+    roleLabel: "الدور",
   },
 };
