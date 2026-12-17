@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ListOrdered, RefreshCw, AlertTriangle } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
+import { useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
 
 /**
@@ -9,6 +10,22 @@ import { api } from '../api/client';
  */
 export const PrioritiesPage: React.FC = () => {
   const { t } = useLanguage();
+  const navigate = useNavigate();
+  const [opening, setOpening] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const openWorkOrder = async (inspectionId: string) => {
+    setOpening(inspectionId);
+    setActionError(null);
+    try {
+      const created = await api.createWorkOrder({ inspectionId });
+      navigate(`/work-orders/${created.id}`);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Could not open the work order.');
+    } finally {
+      setOpening(null);
+    }
+  };
   const [data, setData] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -69,6 +86,10 @@ export const PrioritiesPage: React.FC = () => {
         </div>
       )}
 
+      {actionError && (
+        <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-200 text-xs">{actionError}</div>
+      )}
+
       <div className="glass-panel rounded-2xl p-6 border border-solar-navy-border">
         {items.length === 0 ? (
           <p className="text-sm text-slate-400 text-center py-8">{t('prioritiesEmpty')}</p>
@@ -85,6 +106,7 @@ export const PrioritiesPage: React.FC = () => {
                   <th className="px-3 py-3">{t('prioritiesDays')}</th>
                   <th className="px-3 py-3">{t('prioritiesDaily')}</th>
                   <th className="px-3 py-3">{t('prioritiesExpected')}</th>
+                  <th className="px-3 py-3">{t('woOpenWorkOrder')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-solar-navy-border/40">
@@ -108,6 +130,15 @@ export const PrioritiesPage: React.FC = () => {
                     </td>
                     <td className="px-3 py-3 font-mono font-bold text-solar-amber">
                       {item.expectedLoss === null ? '—' : `${item.expectedLoss.toFixed(2)} ${item.currency || ''}`}
+                    </td>
+                    <td className="px-3 py-3">
+                      <button
+                        onClick={() => void openWorkOrder(item.inspectionId)}
+                        disabled={opening === item.inspectionId}
+                        className="px-3 py-1.5 rounded-lg bg-solar-teal hover:bg-solar-teal-hover text-white text-[11px] font-bold disabled:opacity-50 whitespace-nowrap"
+                      >
+                        {opening === item.inspectionId ? t('woCreating') : t('woOpenWorkOrder')}
+                      </button>
                     </td>
                   </tr>
                 ))}

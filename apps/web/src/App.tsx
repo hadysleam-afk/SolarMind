@@ -17,6 +17,8 @@ import { InspectionReportsListPage } from './pages/InspectionReportsListPage';
 import { SettingsDocPage } from './pages/SettingsDocPage';
 import { TeamPage } from './pages/TeamPage';
 import { CleaningDecisionPage } from './pages/CleaningDecisionPage';
+import { WorkOrdersPage } from './pages/WorkOrdersPage';
+import { WorkOrderDetailPage } from './pages/WorkOrderDetailPage';
 import { PrioritiesPage } from './pages/PrioritiesPage';
 
 export const App: React.FC = () => {
@@ -45,6 +47,22 @@ export const App: React.FC = () => {
                 element={
                   <RequireSession>
                     <PrioritiesPage />
+                  </RequireSession>
+                }
+              />
+              <Route
+                path="/work-orders"
+                element={
+                  <RequireSession>
+                    <WorkOrdersPage />
+                  </RequireSession>
+                }
+              />
+              <Route
+                path="/work-orders/:id"
+                element={
+                  <RequireSession>
+                    <WorkOrderDetailPage />
                   </RequireSession>
                 }
               />

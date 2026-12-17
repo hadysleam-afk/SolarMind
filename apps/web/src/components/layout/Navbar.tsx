@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
+  ClipboardList,
   Sun,
   Camera,
   Cpu,
@@ -50,6 +51,7 @@ export const Navbar: React.FC = () => {
     { to: '/reports', label: t('navReports'), icon: FileText },
     { to: '/cleaning', label: t('navCleaning'), icon: Droplets },
     { to: '/priorities', label: t('navPriorities'), icon: ListOrdered },
+    { to: '/work-orders', label: t('navWorkOrders'), icon: ClipboardList },
     { to: '/team', label: t('navTeam'), icon: Users },
     { to: '/settings', label: t('navSettings'), icon: Settings },
   ];

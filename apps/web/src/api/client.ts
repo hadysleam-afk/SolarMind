@@ -474,6 +474,100 @@ export const api = {
     return json.data;
   },
 
+  async getWorkOrders(query: { status?: string; assigneeId?: string; siteId?: string; overdue?: boolean; openOnly?: boolean } = {}): Promise<any> {
+    const params = new URLSearchParams();
+    if (query.status) params.set('status', query.status);
+    if (query.assigneeId) params.set('assigneeId', query.assigneeId);
+    if (query.siteId) params.set('siteId', query.siteId);
+    if (query.overdue) params.set('overdue', 'true');
+    if (query.openOnly) params.set('openOnly', 'true');
+    const qs = params.toString();
+    const res = await fetch(`${API_BASE}/work-orders${qs ? `?${qs}` : ''}`, { headers: authHeaders() });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(json?.error || `Could not load the work orders (HTTP ${res.status})`);
+    return json.data;
+  },
+
+  async getWorkOrdersSummary(): Promise<any> {
+    const res = await fetch(`${API_BASE}/work-orders/summary`, { headers: authHeaders() });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(json?.error || `Could not load the work order summary (HTTP ${res.status})`);
+    return json.data;
+  },
+
+  async getWorkOrder(id: string): Promise<any> {
+    const res = await fetch(`${API_BASE}/work-orders/${encodeURIComponent(id)}`, { headers: authHeaders() });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(json?.error || `Could not load the work order (HTTP ${res.status})`);
+    return json.data.workOrder;
+  },
+
+  async createWorkOrder(payload: {
+    inspectionId?: string;
+    siteId?: string;
+    panelId?: string;
+    title?: string;
+    description?: string;
+    assigneeId?: string;
+    dueDate?: string;
+    priorityBand?: string;
+  }): Promise<any> {
+    const res = await fetch(`${API_BASE}/work-orders`, {
+      method: 'POST',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(json?.error || `Could not open the work order (HTTP ${res.status})`);
+    return json.data.workOrder;
+  },
+
+  async updateWorkOrder(id: string, payload: Record<string, unknown>): Promise<any> {
+    const res = await fetch(`${API_BASE}/work-orders/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(json?.error || `Could not save the work order (HTTP ${res.status})`);
+    return json.data.workOrder;
+  },
+
+  async transitionWorkOrder(id: string, status: string, message?: string): Promise<any> {
+    const res = await fetch(`${API_BASE}/work-orders/${encodeURIComponent(id)}/transition`, {
+      method: 'POST',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ status, message }),
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(json?.error || `Could not move the job (HTTP ${res.status})`);
+    return json.data.workOrder;
+  },
+
+  async addWorkOrderNote(id: string, message: string): Promise<any> {
+    const res = await fetch(`${API_BASE}/work-orders/${encodeURIComponent(id)}/notes`, {
+      method: 'POST',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ message }),
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(json?.error || `Could not add the note (HTTP ${res.status})`);
+    return json.data.event;
+  },
+
+  async addWorkOrderPhoto(id: string, file: File): Promise<any> {
+    const form = new FormData();
+    form.append('image', file);
+    const res = await fetch(`${API_BASE}/work-orders/${encodeURIComponent(id)}/photos`, {
+      method: 'POST',
+      headers: authHeaders(),
+      body: form,
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(json?.error || `Could not attach the photo (HTTP ${res.status})`);
+    return json.data.photo;
+  },
+
   async getOrg(): Promise<{
     organization: { id: string; name: string };
     role: string;
