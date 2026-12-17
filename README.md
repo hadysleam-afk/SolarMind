@@ -1,238 +1,257 @@
-# SolarMind AI — AI-Powered Solar Energy Analytics & Physics Platform
+# SolarMind AI
 
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.3-blue.svg)](https://www.typescriptlang.org/)
-[![React](https://img.shields.io/badge/React-18.2-61dafb.svg)](https://reactjs.org/)
-[![Node.js](https://img.shields.io/badge/Node.js-20.x-green.svg)](https://nodejs.org/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.109-009688.svg)](https://fastapi.tiangolo.com/)
-[![PyTorch](https://img.shields.io/badge/PyTorch-TorchVision-ee4c2c.svg)](https://pytorch.org/)
-[![License](https://img.shields.io/badge/License-MIT-purple.svg)](LICENSE)
+![SolarMind AI dashboard](docs/screenshots/dashboard.png)
 
-**SolarMind AI** is a portfolio-grade, interdisciplinary engineering platform integrating **Computer Vision**, **Photovoltaic Physics**, **Node.js Systems Architecture**, and a **Modern Bilingual React Web Client** (English & Arabic with full RTL layout) into one coherent product.
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.3-3178c6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![React](https://img.shields.io/badge/React-18-61dafb?logo=react&logoColor=white)](https://react.dev/)
+[![Node.js](https://img.shields.io/badge/Node.js-20-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.109-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16+-4169e1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
+[![Prisma](https://img.shields.io/badge/Prisma-ORM-2d3748?logo=prisma&logoColor=white)](https://www.prisma.io/)
 
-Rather than offering only a static presentation or prototype landing page, SolarMind AI is built as a complete full-stack monorepo featuring a real Node.js REST API, SQLite/PostgreSQL persistence via Prisma ORM, a dedicated Python AI/Physics microservice, rigorous physical equation solvers, testing suites, and containerized Docker Compose deployment.
+A solar operations platform that pairs panel image inspection with real photovoltaic physics, so a visual defect is always tied to the electrical loss it actually causes.
 
----
-
-## 1. Research Background & Context
-
-The platform classifies photovoltaic module surface states into six standardized categories:
-
-1. **Clean**: Nominal glass surface free of obstruction.
-2. **Bird-Drop**: Localized organic fouling inducing hot-spot cell stress.
-3. **Dusty**: Particulate soiling causing optical transmission attenuation.
-4. **Snow-Covered**: Cryogenic blockage reducing power output to near zero.
-5. **Electrical-Damage**: Internal junction anomalies, bypass diode faults, or PID.
-6. **Physical-Damage**: Mechanical cell cracks, glass fractures, or delamination.
-
-### Comparative Research Benchmarks
-Evaluated on the *Solar Panel Images Clean and Faulty Images* dataset ([Kaggle Notebook](https://www.kaggle.com/code/alasaar/notebook6e9dbe5991)):
-
-- **Fine-Tuned ResNet-50**: Reported validation accuracy **91.38%**
-- **Soft Voting Ensemble**: Reported validation accuracy **90.23%**
-- **Fine-Tuned EfficientNet-B0**: Reported validation accuracy **87.93%**
-- **Tuned SVM**: Reported validation accuracy **71.84%**
-- **Tuned XGBoost**: Reported validation accuracy **69.54%**
-- **Tuned Random Forest**: Reported validation accuracy **67.24%**
-- **Custom CNN (From Scratch)**: Reported validation accuracy **51.15%**
-
-> [!NOTE]
-> **Preserving Evaluation Context**: These figures reflect reported validation split exploration metrics from the author's research notebook. SolarMind AI preserves this context and never fabricates unverified test accuracy or confusion matrices when model artifacts are in development. When model weights are missing from `./weights/`, the platform runs in an explicitly labeled **`DEMO_MOCK_MODE`**.
+**[Live demo](https://solarmind-web-85gt.onrender.com)** · **[API health](https://solarmind-api-d2vs.onrender.com/api/v1/health)** · **[API docs](docs/api.md)**
 
 ---
 
-## 2. Product Architecture & Workflow
+## The problem
+
+Solar operations teams usually hold two disconnected records of the same asset: drone or handheld photos of panel surfaces, and electrical readings from the inverter. The photos show *what* looks wrong. The readings show *how much power* it costs. Connecting the two by hand is slow, and it is exactly the connection that decides whether a site visit is worth the trip.
+
+SolarMind AI keeps both in one place: a registered site and its panels, an inspection photo classified into one of six surface conditions, and the measured voltage, current and irradiance turned into efficiency, cell temperature and thermally derated output.
+
+---
+
+## Screenshots
+
+| AI Inspection Studio | Field inspection report |
+|---|---|
+| ![Inspection studio](docs/screenshots/ai-inspection-studio.png) | ![Inspection report](docs/screenshots/inspection-report.png) |
+
+| Performance analytics | Overview dashboard |
+|---|---|
+| ![Analytics](docs/screenshots/analytics.png) | ![Dashboard](docs/screenshots/dashboard.png) |
+
+---
+
+## What it does
+
+- **Asset registry** — solar sites with location and capacity, and panels with STC ratings, surface area and temperature coefficient. Every record belongs to the account that created it.
+- **Inspection studio** — upload a panel photo (JPEG, PNG, WEBP, up to 10 MB), optionally attach live electrical readings, and get a condition classification plus the coupled physics calculation.
+- **Formal inspection reports** — a printable engineering sheet with the asset specification, the classification, the physical telemetry and the resulting efficiency.
+- **Performance analytics** — power against irradiance, efficiency against cell temperature, and CSV export for offline analysis.
+- **Physics lab** — an interactive photovoltaic calculator: `P = V·I`, `P_in = G·A`, `η = P/P_in × 100`, the NOCT cell-temperature model, thermal derating with the module coefficient, and I-V / P-V curve plotting.
+- **Model lab** — the architectures explored during research, with the status of each in this build.
+- **Bilingual interface** — English and Arabic with a real RTL layout, switchable at any time.
+
+### The six surface conditions
+
+| Condition | Meaning |
+|---|---|
+| Clean | Nominal glass, no obstruction |
+| Bird-Drop | Localised organic fouling, hot-spot risk |
+| Dusty | Particulate soiling, transmission loss |
+| Snow-Covered | Coverage that drops output to near zero |
+| Electrical-Damage | Junction, bypass-diode or PID faults |
+| Physical-Damage | Cell cracks, glass fracture, delamination |
+
+---
+
+## Architecture
 
 ```mermaid
-graph TD
-    User["Solar Operations Engineer / Technician"]
-    
-    subgraph Frontend ["Web Client (apps/web - Port 5173)"]
-        UI["React 18 + Vite + Tailwind CSS"]
-        I18n["Bilingual Localization (EN / AR with RTL)"]
-        Charts["Recharts (I-V Curves, Diurnal Power, Defect Distribution)"]
+flowchart TD
+    U[Operations engineer] --> W
+
+    subgraph W["Web client · apps/web · React + Vite"]
+        UI[Dashboard, Studio, Reports, Analytics]
+        I18N[EN / AR with RTL]
     end
 
-    subgraph Backend ["Node.js API Gateway (apps/api - Port 4000)"]
-        Express["Express REST API"]
-        Auth["JWT Authentication & RBAC"]
-        Prisma["Prisma ORM"]
-        Uploads["Validated File Storage (/uploads)"]
+    subgraph A["API · apps/api · Node.js + Express"]
+        REST[REST /api/v1]
+        AUTH[JWT auth + tenant scoping]
+        ORM[Prisma ORM]
+        UP[Validated upload pipeline]
     end
 
-    subgraph AIService ["AI & Physics Service (services/ai-physics - Port 8000)"]
-        FastAPI["FastAPI Microservice"]
-        Vision["PyTorch ResNet-50 / EfficientNet Pipeline"]
-        Physics["First-Principles PV Physics Engine"]
-        Mock["Transparent Fallback Mock Provider"]
+    subgraph P["AI and physics · services/ai-physics · FastAPI"]
+        CLS[Image classification service]
+        PHY[Photovoltaic physics engine]
     end
 
-    subgraph Database ["Persistence Layer"]
-        DB[(PostgreSQL / SQLite Storage)]
-    end
+    DB[(PostgreSQL)]
 
-    User --> UI
-    UI --> Express
-    Express --> Prisma
-    Prisma --> DB
-    Express --> FastAPI
-    FastAPI --> Vision
-    FastAPI --> Physics
-    FastAPI --> Mock
+    W -->|JSON + multipart| REST
+    REST --> AUTH
+    REST --> ORM
+    REST --> UP
+    ORM --> DB
+    REST -->|HTTP| CLS
+    REST -->|HTTP| PHY
 ```
 
----
+Three services, one repository:
 
-## 3. Technology Stack
+| Service | Path | Runtime | Port |
+|---|---|---|---|
+| Web client | `apps/web` | React 18, Vite, Tailwind, Recharts | 5173 |
+| REST API | `apps/api` | Node.js 20, Express, Prisma | 4000 |
+| AI and physics | `services/ai-physics` | Python 3.11, FastAPI, PyTorch | 8000 |
 
-| Layer | Technologies |
-|:---|:---|
-| **Web Frontend** | React 18, TypeScript, Vite, Tailwind CSS, Recharts, Lucide Icons, React Router v6 |
-| **Node.js API** | Node.js, Express, TypeScript, Prisma ORM, JWT, bcryptjs, Zod, Multer |
-| **AI & Physics** | Python 3.11+, FastAPI, PyTorch, torchvision, Pillow, Pydantic, NumPy |
-| **Database** | SQLite (Zero-config local development) / PostgreSQL 16 (Production) |
-| **DevOps** | Docker, Docker Compose, Nginx, GitHub Actions CI readiness |
+The API owns the database and all access rules. The Python service is stateless: it classifies an image and solves the physics equations, and the API persists whatever comes back.
 
 ---
 
-## 4. Key Functional Modules
+## Tech stack
 
-### A. Professional Landing Page (`/`)
-- Scientific value proposition, 6-class visual taxonomy, workflow architecture, and first-principles formula showcase.
-
-### B. Overview Dashboard (`/dashboard`)
-- Real-time asset counts, completed inspections, class distribution bar charts, system status indicators, and recent inspection log.
-- Explicit labeling of simulated vs. measured telemetry.
-
-### C. AI Inspection Studio (`/studio`)
-- Drag-and-drop panel image upload (JPEG, PNG, WEBP, up to 10MB).
-- Model selector: ResNet-50, Soft Ensemble, EfficientNet-B0.
-- Optional coupled sensor input (Voltage, Current, Irradiance, Ambient Temperature).
-- Class confidence visualization with probabilities breakdown for all 6 classes.
-- Clear diagnostic disclaimer.
-
-### D. Model Lab (`/models`)
-- Comprehensive benchmark matrix of all 7 evaluated models.
-- Accuracy comparisons, architectural parameters, input resolutions, and link to Kaggle code.
-
-### E. Physics Lab (`/physics`)
-- Interactive photovoltaic calculator implementing:
-  1. $P = V \times I$ (Electrical Output Power)
-  2. $P_{in} = G \times A$ (Incident Solar Radiant Power)
-  3. $\eta = (P / P_{in}) \times 100\%$ (Conversion Efficiency)
-  4. $T_{cell} = T_{amb} + ((NOCT - 20)/800) \times G$ (NOCT Cell Temperature Model)
-  5. $P_{derated} = P \times [1 + \gamma \times (T_{cell} - 25)]$ (Thermal Derating)
-- Parametric I-V and P-V curve visualization.
-- Boundary sanity checks and Shockley-Queisser limit warnings (~33.7%).
-
-### F. Solar Asset Management (`/assets`)
-- Solar site registration (geographic coordinates, MW capacity).
-- Panel module registration (manufacturer, STC power, surface area, temperature coefficient).
-- Search and filtering across the module fleet.
-
-### G. Performance Analytics (`/analytics`)
-- Diurnal time-series graphs (Power vs Irradiance, Efficiency vs Cell Temperature).
-- CSV export for on-site auditing.
-
-### H. Inspection Reports (`/reports` & `/reports/:id`)
-- Printable, formal engineering inspection sheet with unique identifiers, asset specs, AI diagnostics, physical calculations, recommendations, and legal engineering disclaimers.
-
-### I. Settings & System Health (`/settings`)
-- Microservice health probes, user session manager, API endpoint catalog, and instructions for deploying PyTorch weight files.
-
-### J. Backend Highlights (`apps/api`)
-- Versioned REST API under `/api/v1` with auth, sites, panels, inspections, analytics, physics, models and reports routes, plus a health endpoint that reports AI microservice status.
-- Auth with bcrypt-hashed passwords, JWT tokens (7-day expiry) and a role field (ADMIN, ENGINEER, VIEWER). Request bodies are validated with Zod.
-- Prisma relational model: users, solar sites, panels, inspections, predictions, measurements and maintenance records, with cascade deletes.
-- Inspection upload pipeline: Multer with a 10MB limit and an image type allow-list (JPEG, PNG, WEBP, BMP), panel lookup, cleanup of rejected uploads, a call to the AI/physics service, and persisted results.
-- Jest and Supertest test setup. Docker Compose for local deployment.
-
-> **Demo scope:** this is a portfolio demo. Image classification runs in `DEMO_MOCK_MODE` when model weights are absent. Authentication and access settings (a development JWT secret fallback, roles chosen at registration, open CORS) are demo-grade and have not been hardened. This project is not production-ready.
+| Layer | Stack |
+|---|---|
+| Frontend | React 18, TypeScript, Vite, Tailwind CSS, Recharts, React Router |
+| API | Node.js 20, Express, TypeScript, Prisma ORM, Zod, Multer, JWT, bcrypt |
+| Database | PostgreSQL (a free Neon database is enough) |
+| AI and physics | Python 3.11, FastAPI, PyTorch, torchvision, Pillow, NumPy, Pydantic |
+| Tests | Jest + Supertest (API), pytest (AI and physics) |
+| Deployment | Docker Compose locally, Render for the live demo |
 
 ---
 
-## 5. Quickstart & Installation
+## Run it locally
 
-### Prerequisites
-- **Node.js** v18+ and **npm** v9+
-- **Python** 3.10+ (optional if using Docker)
-- **Docker & Docker Compose** (for containerized deployment)
+**Prerequisites:** Node.js 18+, npm 9+, Python 3.10+, and a PostgreSQL database. A free [Neon](https://neon.tech) database works; copy its pooled connection string.
 
-### Option A: Local Development (Fastest)
+### 1. Environment
 
-#### 1. Setup Environment
 ```bash
 cp .env.example .env
 ```
 
-#### 2. Install & Run Node.js API
+Set at least:
+
+```dotenv
+DATABASE_URL="postgresql://user:password@host/solarmind?sslmode=require"
+JWT_SECRET=<openssl rand -hex 32>
+```
+
+The API refuses to start without `JWT_SECRET`, and refuses keys that were ever published in this repository.
+
+### 2. API
+
 ```bash
 cd apps/api
 npm install
-npx prisma db push
-npx tsx prisma/seed.ts
-npm run dev
-# API running on http://localhost:4000
+npm run prisma:migrate      # prisma migrate deploy
+npm run prisma:seed         # optional demo users
+npm run dev                 # http://localhost:4000
 ```
 
-#### 3. Install & Run Python AI/Physics Service (in a second terminal)
+### 3. AI and physics service
+
 ```bash
 cd services/ai-physics
 pip install -r requirements.txt
 uvicorn app.main:app --port 8000 --reload
-# Microservice running on http://localhost:8000
 ```
 
-#### 4. Install & Run Web Client (in a third terminal)
+### 4. Web client
+
 ```bash
 cd apps/web
 npm install
-npm run dev
-# Client running on http://localhost:5173
+npm run dev                 # http://localhost:5173
 ```
 
-Open your browser to `http://localhost:5173`.
-
----
-
-### Option B: Docker Compose Deployment
-
-To build and run all services (Web, Node.js API, Python Microservice, and PostgreSQL) with a single command:
+### Or with Docker Compose
 
 ```bash
 docker-compose up --build
 ```
 
-- Web Client: `http://localhost`
-- Node.js API: `http://localhost:4000`
-- Python AI Service: `http://localhost:8000`
-- API Health Check: `http://localhost:4000/api/v1/health`
+Web on `http://localhost`, API on `http://localhost:4000`, AI service on `http://localhost:8000`.
 
 ---
 
-## 6. Running Tests
+## Tests
 
-### Node.js API Integration Tests
 ```bash
+# API: 36 integration tests (needs its own PostgreSQL database)
 cd apps/api
-npm test
+TEST_DATABASE_URL="postgresql://user:password@host/solarmind_test?sslmode=require" npm test
+
+# AI and physics
+cd services/ai-physics && pytest
 ```
 
-### Python Physics & Vision Tests
-```bash
-cd services/ai-physics
-pytest
-```
+The API suite runs `prisma migrate deploy` against `TEST_DATABASE_URL` and writes only there; it never touches the development or production database. The tests cover registration and login rules, tenant isolation across every record type, the upload pipeline, and token handling.
 
 ---
 
-## 7. Portfolio Case Study Summary
+## API overview
 
-- **The Problem**: Solar operations managers frequently struggle to bridge high-resolution visual drone inspections with actual electrical production and physical performance losses.
-- **Technical Decisions**:
-  - A decoupled monorepo prevents blocking user traffic during heavy compute tensor evaluations.
-  - A dual-language interface (English and Arabic with genuine RTL support) demonstrates global enterprise readiness.
-  - Zero-dependency local fallback allows the UI to operate smoothly even before starting the Python service.
-- **Scientific Foundation**: First-principles photovoltaic equations ensure that visual defect detection is always contextualized by actual solar irradiance, cell temperatures, and thermodynamic limits.
-- **Limitations & Future Work**:
-  - Incorporating edge TensorRT compilation for direct drone microcontroller deployment.
-  - Adding automated infrared (IR) thermography stream alignment.
+Base path: `/api/v1`. All routes except the public ones need `Authorization: Bearer <token>`.
+
+| Method | Route | Purpose |
+|---|---|---|
+| `GET` | `/health` | API status plus AI service reachability |
+| `POST` | `/auth/register` | Create an account (always the lowest role) |
+| `POST` | `/auth/login` | Sign in, returns a JWT |
+| `GET` | `/auth/me` | The signed-in account |
+| `GET` `POST` | `/sites` | List or create solar sites |
+| `GET` `PUT` `DELETE` | `/sites/:id` | Read, update or delete one site |
+| `GET` `POST` | `/panels` | List or register panels |
+| `GET` `PUT` | `/panels/:id` | Read or update one panel |
+| `GET` `POST` | `/inspections` | List inspections, or upload one (multipart) |
+| `GET` | `/inspections/:id` | One inspection with its prediction and measurements |
+| `GET` | `/inspections/:id/image` | The stored photo, authenticated and ownership-checked |
+| `GET` | `/reports/inspection/:id` | The engineering report for an inspection |
+| `GET` | `/analytics/overview` | Counts, class distribution, system status |
+| `GET` | `/analytics/time-series` | Telemetry series for the charts |
+| `POST` | `/physics/calculate` | Efficiency, cell temperature, derated output |
+| `POST` | `/physics/simulate-curves` | I-V and P-V curves |
+| `GET` | `/models` | Model catalogue and its status |
+
+Full request and response shapes: [`docs/api.md`](docs/api.md).
+
+---
+
+## Security
+
+The platform is a portfolio demo, but it is built so one account cannot reach another account's data:
+
+- **Sign-in** — bcrypt password hashing, JWT access tokens with a unique `jti` and a 12-hour lifetime, and a minimum password length of 10 with a blocklist of published passwords.
+- **Identity on every request** — the token proves the signature; the account row supplies the identity and role, so a deleted account or a changed role takes effect immediately.
+- **Tenant isolation** — every site, panel, inspection, report and analytics query is scoped to the caller. A record outside that scope answers `404`, so existence is never leaked.
+- **Registration cannot escalate** — a requested role is ignored; self-registration always creates the lowest-privileged account.
+- **Rate limits** on sign-in and sign-up, per IP and per account.
+- **Uploads are not public** — photos are served only by the authenticated, ownership-checked image route, after MIME and size validation.
+- **CORS is an allowlist** from `CORS_ORIGINS`, never a wildcard, and the API sends standard security headers.
+- **Secrets stay in the environment** — no default JWT key, no credentials in the repository or in the logs.
+
+---
+
+## Honest status
+
+- **Image classification runs in an explicit mock mode in this build.** The trained weights are not part of the repository, so the service returns a clearly labelled demonstration classification instead of pretending to infer from a model. The UI marks those results as demo data.
+- **The physics is real.** Every efficiency, cell-temperature and derating value comes from the equations above, computed from the numbers that were actually submitted.
+- **Telemetry is simulated** where the interface says so; the analytics screen is labelled "Simulated Telemetry".
+- **No accuracy figures are claimed here.** The research notebook explored several architectures on a public panel-image dataset; this repository does not ship a validated model, so it quotes no accuracy number.
+
+## Roadmap
+
+- Ship trained weights with a reproducible evaluation, then replace the mock classification path.
+- Chain results across the step-by-step pages so each step builds on the previous one.
+- Compare an inspection against the previous one for the same panel and flag degradation over time.
+- Add an infrared (IR) thermography view alongside the visible-light inspection.
+- Edge export (TensorRT) for drone-side inference.
+
+---
+
+## Author
+
+**Hady Sleam** — full-stack developer, computer vision and photovoltaic systems.
+
+- GitHub: [@hadysleam-afk](https://github.com/hadysleam-afk)
+- Portfolio: [hady-portfolio.pages.dev](https://hady-portfolio.pages.dev)
+
+Built as an engineering portfolio project: a real API, a real database, real physics, and an interface that says plainly what is measured and what is demonstrated.
