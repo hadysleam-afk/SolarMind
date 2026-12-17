@@ -23,9 +23,9 @@ from app.physics import (
 from app.classifier import (
     classifier_instance,
     CLASSES,
-    MODEL_METADATA,
     PredictionResult,
-    TORCH_AVAILABLE
+    ONNX_AVAILABLE,
+    MODEL_FILE,
 )
 
 app = FastAPI(
@@ -70,10 +70,24 @@ class HealthResponse(BaseModel):
     status: str
     service: str
     version: str
-    torch_available: bool
-    weights_available: Dict[str, bool]
     supported_classes: List[str]
-    mock_fallback_enabled: bool
+    model_available: bool
+    model_version: str
+    model_file: str
+    model_bytes: int
+    inference_runtime: str
+    onnxruntime_available: bool
+    load_error: Optional[str] = None
+    trained_at: Optional[str] = None
+    dataset: Optional[str] = None
+    license: Optional[str] = None
+    measured_test_accuracy: Optional[float] = None
+    measured_test_macro_f1: Optional[float] = None
+    measured_test_samples: Optional[int] = None
+    mock_fallback_enabled: bool = True
+    # Backwards-compatible aliases kept for older clients.
+    torch_available: bool = False
+    weights_available: Dict[str, bool] = {}
 
 
 class CurveSimulationInput(BaseModel):
@@ -104,53 +118,82 @@ class CurveSimulationResult(BaseModel):
 
 @app.get("/health", response_model=HealthResponse)
 def get_health():
-    """Returns service health, torch status, and model weight availability."""
-    weights_status = classifier_instance.check_available_weights()
+    """Service health plus the live state of the trained classifier."""
+    info = classifier_instance.health_info()
     return HealthResponse(
         status="healthy",
         service="SolarMind AI Physics & Vision Service",
-        version="1.0.0",
-        torch_available=TORCH_AVAILABLE,
-        weights_available=weights_status,
-        supported_classes=CLASSES,
-        mock_fallback_enabled=True
+        version="1.1.0",
+        supported_classes=classifier_instance.classes,
+        torch_available=False,
+        weights_available={MODEL_FILE: info["model_available"]},
+        mock_fallback_enabled=True,
+        **info,
     )
 
 
 @app.get("/models")
 def get_model_benchmarks():
     """
-    Returns registered model architectures and their reported experimental benchmarks.
-    Preserves experimental context (validation accuracy vs test guarantees).
+    The classifier actually deployed here, with the metrics measured on the
+    held-out test split, plus external published benchmarks for context.
     """
-    weights_status = classifier_instance.check_available_weights()
-    models_data = []
+    info = classifier_instance.health_info()
+    card = classifier_instance.card or {}
+    metrics = card.get("metrics", {}) or {}
+    test = metrics.get("test", {}) or {}
+    val = metrics.get("val", {}) or {}
 
-    for key, meta in MODEL_METADATA.items():
-        models_data.append({
-            "key": key,
-            "name": meta["name"],
-            "architecture": meta["architecture"],
-            "reported_val_accuracy": meta["reported_val_accuracy"],
-            "input_resolution": meta["input_resolution"],
-            "description": meta["description"],
-            "weights_file": meta["weights_file"],
-            "weights_present": weights_status.get(key, False),
-            "status": "LOADED" if weights_status.get(key, False) else "DEMO_FALLBACK_AVAILABLE"
-        })
-
-    # Sort descending by reported validation accuracy
-    models_data.sort(key=lambda m: m["reported_val_accuracy"], reverse=True)
+    deployed = {
+        "key": "solarmind_mobilenetv3_small_v1",
+        "name": card.get("name", "SolarMind MobileNetV3-Small (6-class)"),
+        "architecture": card.get("architecture", "MobileNetV3-Small (ImageNet pre-trained, fine-tuned)"),
+        "runtime": "onnxruntime",
+        "weights_file": MODEL_FILE,
+        "weights_present": info["model_available"],
+        "status": "DEPLOYED" if info["model_available"] else "MISSING_WEIGHTS",
+        "model_version": info["model_version"],
+        "input_resolution": f"{card.get('input_size', 224)}x{card.get('input_size', 224)} RGB",
+        "parameters": card.get("parameters"),
+        "model_bytes": info["model_bytes"],
+        "trained_at": card.get("trained_at"),
+        "dataset": card.get("dataset"),
+        "license": card.get("license"),
+        "license_note": card.get("license_note"),
+        "splits": card.get("splits"),
+        "measured_val_accuracy": val.get("accuracy"),
+        "measured_test_accuracy": test.get("accuracy"),
+        "measured_test_macro_f1": test.get("macro_f1"),
+        "measured_test_samples": test.get("samples"),
+        "per_class_test": test.get("per_class"),
+        "confusion_matrix_test": test.get("confusion_matrix"),
+        "evaluation_note": card.get("evaluation_note"),
+    }
 
     return {
-        "count": len(models_data),
-        "classes": CLASSES,
-        "models": models_data,
+        "count": 1,
+        "classes": classifier_instance.classes,
+        "deployed_model": deployed,
+        "models": [deployed],
+        "external_benchmarks": card.get("external_benchmarks", []),
         "evaluation_dataset_note": (
-            "Accuracies reflect reported validation figures from Kaggle benchmark experiments "
-            "on the Solar Panel Clean and Faulty Images dataset. They are not independently verified test guarantees."
-        )
+            "The deployed model's figures are measured by the training pipeline on a "
+            "held-out test split that was never used for training or model selection. "
+            "External benchmarks are published third-party results on similar data and "
+            "are not measurements of this deployment."
+        ),
     }
+
+
+@app.get("/model-card")
+def get_model_card():
+    """Raw model card for the deployed classifier (empty when no model is installed)."""
+    if not classifier_instance.card:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No model card found next to the ONNX weights.",
+        )
+    return classifier_instance.card
 
 
 @app.post("/predict", response_model=PredictionResult)
@@ -160,8 +203,10 @@ async def predict_image(
 ):
     """
     Upload an inspection image and obtain fault classification predictions.
-    Validates file format, runs PyTorch inference if weights are present,
-    or transparent demo mock mode if weights are missing.
+
+    Runs the trained ONNX model through onnxruntime and reports its version in
+    `model_version`. When the model file is absent or fails to load, the response
+    is explicitly labelled `is_mock: true` with a status explaining why.
     """
     if file.content_type not in ALLOWED_MIME_TYPES:
         raise HTTPException(

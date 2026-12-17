@@ -118,7 +118,7 @@ export const ModelLabPage: React.FC = () => {
                   color: '#FFF',
                   fontSize: '12px',
                 }}
-                formatter={(val: any) => [`${val}%`, 'Reported Val Accuracy']}
+                formatter={(val: any) => [`${val}%`, 'Accuracy (held-out test for the deployed model)']}
               />
               <Bar dataKey="accuracy" radius={[6, 6, 0, 0]}>
                 {chartData.map((entry, index) => (
@@ -164,7 +164,7 @@ export const ModelLabPage: React.FC = () => {
                   <span className="text-lg font-extrabold text-white font-mono">
                     {m.reportedValAccuracy}%
                   </span>
-                  <p className="text-[9px] text-slate-400">Val. Acc</p>
+                  <p className="text-[9px] text-slate-400">{m.evaluationSource === 'EXTERNAL_LITERATURE' ? 'published' : 'held-out test'}</p>
                 </div>
               </div>
 
@@ -200,7 +200,11 @@ export const ModelLabPage: React.FC = () => {
                       : 'bg-solar-amber/20 text-solar-amber'
                   }`}
                 >
-                  {m.weightsPresent ? 'Real Weights Loaded' : 'Mock Demo Provider'}
+                  {m.weightsPresent
+                    ? 'Real ONNX model loaded'
+                    : m.evaluationSource === 'EXTERNAL_LITERATURE'
+                    ? 'Not deployed (external result)'
+                    : 'Demo fallback (no model)'}
                 </span>
               </div>
 
@@ -224,8 +228,7 @@ export const ModelLabPage: React.FC = () => {
           <span>Evaluation Metric Integrity Notice</span>
         </h4>
         <p className="text-slate-400 leading-relaxed">
-          The figures presented above reflect the empirical validation split accuracies reported in the author’s experimental exploration notebook on Kaggle.
-          In accordance with strict scientific software engineering ethics, precision, recall, and confusion matrix values are not fabricated when unverified on independent test splits.
+          The first entry is the classifier actually deployed: a MobileNetV3-Small fine-tuned on the six classes and measured on a held-out test split that was never used for training or model selection. Entries marked "published" are third-party results from the original Kaggle study on the same dataset; they are context, not measurements of this deployment.
         </p>
       </div>
     </div>

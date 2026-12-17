@@ -98,7 +98,7 @@ Three services, one repository:
 |---|---|---|---|
 | Web client | `apps/web` | React 18, Vite, Tailwind, Recharts | 5173 |
 | REST API | `apps/api` | Node.js 20, Express, Prisma | 4000 |
-| AI and physics | `services/ai-physics` | Python 3.11, FastAPI, PyTorch | 8000 |
+| AI and physics | `services/ai-physics` | Python 3.11, FastAPI, onnxruntime | 8000 |
 
 The API owns the database and all access rules. The Python service is stateless: it classifies an image and solves the physics equations, and the API persists whatever comes back.
 
@@ -153,6 +153,35 @@ cd services/ai-physics
 pip install -r requirements.txt
 uvicorn app.main:app --port 8000 --reload
 ```
+
+The classifier is a trained MobileNetV3-Small exported to ONNX and served through
+`onnxruntime`, so the service runs inside a 512 MB free-tier container without
+PyTorch. The weights and their model card live in `services/ai-physics/weights/`:
+
+- `solarmind_mobilenetv3_small_v1.onnx` — the trained model (~10 MB)
+- `model_card.json` — classes, dataset, licence, split sizes and the measured
+  validation/test metrics the API reports
+
+`GET /health` says whether the model actually loaded (`model_available`,
+`model_version`, `inference_runtime`). If the ONNX file is missing or fails to
+load, `/predict` answers with `is_mock: true` and a status explaining why, and
+never presents the heuristic fallback as a model prediction.
+
+#### Retraining
+
+```bash
+cd services/ai-physics
+# 1. Download the dataset (CC0, 6 classes) from
+#    https://www.kaggle.com/datasets/ucimachinelearning/solar-panel-fault-dataset
+#    and unzip it so the class folders sit under one directory.
+python training/train.py --data /path/to/Solar_Panel_Fault_Dataset --out run --epochs 14
+# 2. Measure on the held-out test split, export ONNX and rewrite the model card
+python training/eval_export.py --run run --out weights
+```
+
+`training/train.py` writes `splits.json` (stratified 70/15/15, seed 42) and only
+selects checkpoints on the validation split; `training/eval_export.py` reports the
+test numbers and a near-duplicate audit before writing `model_card.json`.
 
 ### 4. Web client
 

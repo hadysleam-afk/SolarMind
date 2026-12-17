@@ -199,7 +199,7 @@ export const DashboardPage: React.FC = () => {
 
             <div className="flex items-center justify-between p-3 rounded-xl bg-solar-navy-deep border border-solar-navy-border">
               <span className="text-slate-300">Default Architecture:</span>
-              <span className="text-white font-semibold">Fine-Tuned ResNet-50</span>
+              <span className="text-white font-semibold">MobileNetV3-Small (ONNX, fine-tuned)</span>
             </div>
 
             <div className="p-3.5 rounded-xl bg-solar-amber/10 border border-solar-amber/30 text-solar-amber space-y-1">
@@ -208,7 +208,7 @@ export const DashboardPage: React.FC = () => {
                 <span>Transparent Demonstration State</span>
               </p>
               <p className="text-[11px] leading-relaxed text-slate-300">
-                To run real PyTorch tensor inference with actual weights, drop `resnet50_solar.pth` into `services/ai-physics/weights/`.
+                The classifier runs the trained ONNX model from `services/ai-physics/weights/`. When that file is absent the service answers in a clearly labelled demo fallback instead of a model prediction.
               </p>
             </div>
           </div>

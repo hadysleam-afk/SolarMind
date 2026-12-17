@@ -269,14 +269,14 @@ export const SettingsDocPage: React.FC = () => {
               <span>{t('howToLoadWeights')}</span>
             </h3>
             <p className="text-xs text-slate-300 leading-relaxed">
-              When trained PyTorch model weights are available from Kaggle or training pipelines, place the model file in the weights directory:
+              The trained classifier is a single ONNX file plus its model card. Both live in the weights directory:
             </p>
             <div className="p-3 rounded-xl bg-solar-navy-deep border border-solar-navy-border font-mono text-[11px] text-solar-teal space-y-1">
-              <p>services/ai-physics/weights/resnet50_solar.pth</p>
-              <p>services/ai-physics/weights/efficientnet_b0_solar.pth</p>
+              <p>services/ai-physics/weights/solarmind_mobilenetv3_small_v1.onnx</p>
+              <p>services/ai-physics/weights/model_card.json</p>
             </div>
             <p className="text-[11px] text-slate-400 leading-relaxed">
-              The Python service automatically discovers weight files at startup and transitions from DEMO_MOCK_MODE to REAL_INFERENCE_VERIFIED without requiring any application recompile.
+              The Python service loads the ONNX model through onnxruntime at startup and serves real inference. If the file is missing or fails to load, it answers in DEMO_MOCK_MODE and says so in the response.
             </p>
           </div>
 

@@ -1,0 +1,223 @@
+{
+ "version": "solarmind-mobilenetv3-small-v1",
+ "name": "SolarMind MobileNetV3-Small (6-class panel surface classifier)",
+ "architecture": "MobileNetV3-Small, ImageNet pre-trained, fully fine-tuned on the six classes; exported to ONNX opset 17",
+ "framework": "PyTorch 2.5.1 CPU (training) -> ONNX (serving via onnxruntime)",
+ "input_size": 224,
+ "classes": [
+  "Clean",
+  "Bird-Drop",
+  "Dusty",
+  "Snow-Covered",
+  "Electrical-Damage",
+  "Physical-Damage"
+ ],
+ "parameters": "1.52M",
+ "onnx_file": "solarmind_mobilenetv3_small_v1.onnx",
+ "onnx_bytes": 6105646,
+ "trained_at": "2026-12-17T16:20:02Z",
+ "dataset": "Solar Panel Fault Dataset, 6 classes (Clean, Bird-Drop, Dusty, Snow-Covered, Electrical-Damage, Physical-Damage)",
+ "dataset_url": "https://www.kaggle.com/datasets/ucimachinelearning/solar-panel-fault-dataset",
+ "license": "CC0 1.0 Public Domain (as declared by the dataset uploader)",
+ "license_note": "The CC0 declaration comes from the Kaggle uploader (UCI Machine Learning mirror). The same images are also published under an 'Unknown' licence by the original uploader, and the dataset description says the images were scraped from the internet, so the CC0 grant is the uploader's, not the photographers'. Commercial use is permitted by that declaration, but a product sold to a real customer should be retrained on imagery the customer owns or licenses.",
+ "splits": {
+  "train": 2671,
+  "val": 568,
+  "test": 568,
+  "seed": 42,
+  "stratified": true,
+  "note": "The test split was held out and never used for training or checkpoint selection."
+ },
+ "training": {
+  "epochs": 14,
+  "batch_size": 16,
+  "optimizer": "AdamW",
+  "lr": 0.0005,
+  "weight_decay": 0.01,
+  "schedule": "cosine annealing",
+  "label_smoothing": 0.05,
+  "class_weights": "inverse class frequency",
+  "augmentation": "RandomResizedCrop(224, scale 0.65-1.0), horizontal flip, colour jitter",
+  "hardware": "1 vCPU, no GPU (CPU training)"
+ },
+ "metrics": {
+  "val": {
+   "accuracy": 0.9982,
+   "macro_f1": 0.9986,
+   "samples": 568,
+   "per_class": {
+    "Clean": {
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "support": 115
+    },
+    "Bird-Drop": {
+     "precision": 1.0,
+     "recall": 0.9919,
+     "f1": 0.996,
+     "support": 124
+    },
+    "Dusty": {
+     "precision": 0.9912,
+     "recall": 1.0,
+     "f1": 0.9956,
+     "support": 113
+    },
+    "Snow-Covered": {
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "support": 73
+    },
+    "Electrical-Damage": {
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "support": 61
+    },
+    "Physical-Damage": {
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "support": 82
+    }
+   }
+  },
+  "test": {
+   "accuracy": 1.0,
+   "macro_f1": 1.0,
+   "samples": 568,
+   "per_class": {
+    "Clean": {
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "support": 115
+    },
+    "Bird-Drop": {
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "support": 124
+    },
+    "Dusty": {
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "support": 113
+    },
+    "Snow-Covered": {
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "support": 73
+    },
+    "Electrical-Damage": {
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "support": 61
+    },
+    "Physical-Damage": {
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "support": 82
+    }
+   },
+   "confusion_matrix": [
+    [
+     115,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     124,
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     113,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     73,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0,
+     61,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0,
+     0,
+     82
+    ]
+   ]
+  },
+  "onnx_runtime_test_accuracy": 0.9965,
+  "onnx_torch_agreement": "566/568",
+  "onnx_latency_ms_per_image_cpu": 4.9
+ },
+ "near_duplicate_audit": {
+  "test_images": 568,
+  "near_duplicates_of_train_dhash_le_4": 432,
+  "test_accuracy_excluding_near_dups": 1.0,
+  "n_excluding": 136
+ },
+ "evaluation_note": "All figures are measured by this training run on the held-out test split; nothing is copied from published papers. The near_duplicate_audit field reports how many test images are within dHash distance 4 of a training image, because the source dataset was scraped from the web and near-duplicates inflate accuracy; the accuracy excluding those images is reported beside it.",
+ "external_benchmarks": [
+  {
+   "name": "Fine-Tuned ResNet-50",
+   "reported_val_accuracy": 91.38,
+   "source": "Published Kaggle exploration notebook on the same six-class dataset",
+   "note": "Not measured on this deployment; no weights shipped."
+  },
+  {
+   "name": "Soft Voting Ensemble (ResNet-50 + EfficientNet-B0)",
+   "reported_val_accuracy": 90.23,
+   "source": "Same published notebook",
+   "note": "Not measured on this deployment."
+  },
+  {
+   "name": "Fine-Tuned EfficientNet-B0",
+   "reported_val_accuracy": 87.93,
+   "source": "Same published notebook",
+   "note": "Not measured on this deployment."
+  },
+  {
+   "name": "Tuned SVM",
+   "reported_val_accuracy": 71.84,
+   "source": "Same published notebook",
+   "note": "Not measured on this deployment."
+  },
+  {
+   "name": "Custom CNN from scratch",
+   "reported_val_accuracy": 51.15,
+   "source": "Same published notebook",
+   "note": "Not measured on this deployment."
+  }
+ ]
+}

@@ -40,7 +40,7 @@ export const InspectionStudioPage: React.FC = () => {
   // Form State
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [modelName, setModelName] = useState<string>('resnet50');
+  const [modelName, setModelName] = useState<string>('default');
   const [panelId, setPanelId] = useState<string>('');
   const [notes, setNotes] = useState<string>('');
 
@@ -278,9 +278,7 @@ export const InspectionStudioPage: React.FC = () => {
                   onChange={e => setModelName(e.target.value)}
                   className="w-full bg-solar-navy-card border border-solar-navy-border rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-solar-teal"
                 >
-                  <option value="resnet50">Fine-Tuned ResNet-50 (91.38% Val Acc)</option>
-                  <option value="ensemble">Soft Voting Ensemble (90.23% Val Acc)</option>
-                  <option value="efficientnet_b0">EfficientNet-B0 (87.93% Val Acc)</option>
+                  <option value="default">SolarMind MobileNetV3-Small (deployed)</option>
                 </select>
               </div>
 
@@ -402,7 +400,7 @@ export const InspectionStudioPage: React.FC = () => {
                 <div>
                   <h3 className="font-bold text-white text-base">{t('resultsTitle')}</h3>
                   <p className="text-[11px] text-slate-400">
-                    Model: {result.inspection?.prediction?.modelName || 'Fine-Tuned ResNet-50'}
+                    Model: {result.inspection?.prediction?.modelName || 'SolarMind MobileNetV3-Small'}
                   </p>
                 </div>
                 <DemoBadge

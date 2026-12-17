@@ -92,7 +92,7 @@ export const translations = {
     parametersCount: "Parameter Size",
     strengths: "Key Strengths",
     tradeoffs: "Tradeoffs & Limitations",
-    benchmarkNote: "Note: Accuracies reflect reported validation figures from Kaggle research experiments. They represent empirical comparative benchmarks, not independently verified guarantees.",
+    benchmarkNote: "The deployed model is measured on a held-out test split. Entries marked published are third-party results on the same dataset, shown for context only.",
 
     // Physics Lab
     physicsTitle: "Photovoltaic Physics Laboratory",
@@ -375,7 +375,7 @@ export const translations = {
     parametersCount: "حجم المعاملات (Parameters)",
     strengths: "نقاط القوة الهندسية",
     tradeoffs: "المحددات والملاحظات",
-    benchmarkNote: "تنبيه: نسب الدقة تعكس نتائج التحقق التجريبية من أبحاث Kaggle وليست ضمانات اختبار نهائية مستقلة.",
+    benchmarkNote: "الموديل المنشور مقاس على test split محجوز. الأرقام المعلّمة بـpublished نتائج أبحاث خارجية على نفس الداتاسيت، للسياق فقط.",
 
     // Physics Lab
     physicsTitle: "المختبر الفيزيائي الكهروضوئي",

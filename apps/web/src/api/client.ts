@@ -108,6 +108,7 @@ export interface ModelBenchmark {
   key: string;
   name: string;
   architecture: string;
+  /** Accuracy shown in the chart. Held-out test accuracy for the deployed model. */
   reportedValAccuracy: number;
   inputResolution: string;
   weightsFile: string;
@@ -117,6 +118,16 @@ export interface ModelBenchmark {
   limitations: string;
   weightsPresent: boolean;
   runtimeMode: string;
+  /** MEASURED_HELD_OUT_TEST for our model, EXTERNAL_LITERATURE for published figures. */
+  evaluationSource?: string;
+  measuredTestAccuracy?: number | null;
+  measuredTestMacroF1?: number | null;
+  measuredTestSamples?: number | null;
+  modelVersion?: string;
+  dataset?: string | null;
+  license?: string | null;
+  licenseNote?: string | null;
+  perClassTest?: Record<string, any> | null;
 }
 
 export const api = {
@@ -192,112 +203,13 @@ export const api = {
       const res = await fetch(`${API_BASE}/models`, { headers: authHeaders() });
       if (res.ok) {
         const json = await res.json();
-        return json.data.models;
+        return json.data.models || [];
       }
     } catch {
-      // Fallback
+      // No offline catalogue: model metrics are only ever shown from the live service.
     }
 
-    return [
-      {
-        key: 'resnet50',
-        name: 'Fine-Tuned ResNet-50',
-        architecture: 'ResNet-50 (Residual Deep CNN)',
-        reportedValAccuracy: 91.38,
-        inputResolution: '224x224 RGB',
-        weightsFile: 'resnet50_solar.pth',
-        parameters: '25.6M',
-        description: 'Deep residual network initialized with ImageNet weights and fine-tuned on solar panel fault dataset.',
-        strengths: 'Highest single-model accuracy, robust texture and crack differentiation.',
-        limitations: 'Compute intensive for resource-constrained edge microcontrollers.',
-        weightsPresent: false,
-        runtimeMode: 'DEMO_MOCK_FALLBACK',
-      },
-      {
-        key: 'ensemble',
-        name: 'Soft Voting Ensemble',
-        architecture: 'ResNet-50 + EfficientNet-B0',
-        reportedValAccuracy: 90.23,
-        inputResolution: '224x224 RGB',
-        weightsFile: 'ensemble_weights.pth',
-        parameters: '30.9M combined',
-        description: 'Weighted probability averaging combining ResNet-50 and EfficientNet-B0.',
-        strengths: 'Reduces misclassifications in borderline dust vs clean cases.',
-        limitations: 'Requires sequential or parallel inference across both models.',
-        weightsPresent: false,
-        runtimeMode: 'DEMO_MOCK_FALLBACK',
-      },
-      {
-        key: 'efficientnet_b0',
-        name: 'Fine-Tuned EfficientNet-B0',
-        architecture: 'EfficientNet-B0 (Compound Scaling)',
-        reportedValAccuracy: 87.93,
-        inputResolution: '224x224 RGB',
-        weightsFile: 'efficientnet_b0_solar.pth',
-        parameters: '5.3M',
-        description: 'Lightweight compound-scaled convolutional neural network.',
-        strengths: 'Extremely fast inference (~15ms on CPU), well suited for drone video streams.',
-        limitations: 'Slightly lower recall on subtle bird-drop boundary features.',
-        weightsPresent: false,
-        runtimeMode: 'DEMO_MOCK_FALLBACK',
-      },
-      {
-        key: 'svm',
-        name: 'Tuned Support Vector Machine',
-        architecture: 'RBF Kernel SVM on Engineered Features',
-        reportedValAccuracy: 71.84,
-        inputResolution: 'Color Histograms + Haralick Texture',
-        weightsFile: 'svm_model.joblib',
-        parameters: 'Kernel Vector',
-        description: 'Classical machine learning baseline using handcrafted statistical descriptors.',
-        strengths: 'Fast non-neural classification without GPU dependencies.',
-        limitations: 'Vulnerable to sunlight angle shifts and cloud reflections.',
-        weightsPresent: false,
-        runtimeMode: 'DEMO_MOCK_FALLBACK',
-      },
-      {
-        key: 'xgboost',
-        name: 'Tuned XGBoost Classifier',
-        architecture: 'Gradient Boosted Decision Trees',
-        reportedValAccuracy: 69.54,
-        inputResolution: 'Extracted Feature Vectors',
-        weightsFile: 'xgboost_model.json',
-        parameters: '500 Trees',
-        description: 'Ensemble gradient boosted trees on tabular feature extractions.',
-        strengths: 'Explicit feature importance ranking for color moments.',
-        limitations: 'Disregards 2D spatial pixel neighbor patterns.',
-        weightsPresent: false,
-        runtimeMode: 'DEMO_MOCK_FALLBACK',
-      },
-      {
-        key: 'random_forest',
-        name: 'Tuned Random Forest',
-        architecture: 'Random Forest (200 Estimators)',
-        reportedValAccuracy: 67.24,
-        inputResolution: 'Extracted Feature Vectors',
-        weightsFile: 'rf_model.joblib',
-        parameters: '200 Trees',
-        description: 'Bagged ensemble of decision trees trained on color moments and local binary patterns.',
-        strengths: 'Resistant to feature collinearity and fast training.',
-        limitations: 'Sub-70% validation accuracy insufficient for high-consequence screening.',
-        weightsPresent: false,
-        runtimeMode: 'DEMO_MOCK_FALLBACK',
-      },
-      {
-        key: 'custom_cnn',
-        name: 'Custom CNN (From Scratch)',
-        architecture: '4-Layer Convolutional Network',
-        reportedValAccuracy: 51.15,
-        inputResolution: '150x150 RGB',
-        weightsFile: 'custom_cnn.pth',
-        parameters: '1.2M',
-        description: 'Baseline convolutional architecture trained from random initialization without transfer learning.',
-        strengths: 'Lightweight architecture demonstrating the critical necessity of pre-training.',
-        limitations: 'Severe overfitting on limited training sample sizes (51.15% validation accuracy).',
-        weightsPresent: false,
-        runtimeMode: 'DEMO_MOCK_FALLBACK',
-      },
-    ];
+    return [];
   },
 
   async calculatePhysics(params: PhysicsParams): Promise<PhysicsResult> {
@@ -720,8 +632,8 @@ export const api = {
         status: 'ACTIVE',
       },
       aiInspection: {
-        modelName: 'Fine-Tuned ResNet-50',
-        modelArchitecture: 'ResNet-50 (Residual Deep CNN)',
+        modelName: 'Offline demo record (no model ran)',
+        modelArchitecture: 'Not a trained model — static offline sample',
         predictedClass: 'Dusty',
         confidencePercent: 88.7,
         probabilities: {

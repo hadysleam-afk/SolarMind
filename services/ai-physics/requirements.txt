@@ -3,6 +3,9 @@ uvicorn[standard]>=0.27.0
 pydantic>=2.6.0
 numpy>=1.24.0
 pillow>=10.0.0
+# The deployed classifier runs through onnxruntime: a 10 MB ONNX MobileNetV3-Small
+# instead of a full PyTorch install, so it fits a 512 MB free-tier container.
+onnxruntime>=1.17.0,<2.0
 python-multipart>=0.0.9
 pytest>=8.0.0
 httpx>=0.26.0

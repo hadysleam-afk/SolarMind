@@ -1,46 +1,41 @@
 """
-SolarMind AI - Computer Vision Classifier Interface
-===================================================
-Classifies solar panel inspection images into 6 standard categories:
-1. Clean
-2. Bird-Drop
-3. Dusty
-4. Snow-Covered
-5. Electrical-Damage
-6. Physical-Damage
+SolarMind AI - Computer Vision Classifier
+=========================================
+Classifies solar panel inspection images into the 6 canonical surface classes:
+Clean, Bird-Drop, Dusty, Snow-Covered, Electrical-Damage, Physical-Damage.
 
-Evaluated Models (from reported experimental benchmark records):
-- Fine-tuned ResNet-50: 91.38% (Validation Accuracy)
-- Soft Ensemble: 90.23% (Validation Accuracy)
-- Fine-tuned EfficientNet-B0: 87.93% (Validation Accuracy)
-- Tuned SVM: 71.84% (Validation Accuracy)
-- Tuned XGBoost: 69.54% (Validation Accuracy)
-- Tuned Random Forest: 67.24% (Validation Accuracy)
-- Custom CNN: 51.15% (Validation Accuracy)
+The deployed model is a MobileNetV3-Small backbone fine-tuned on the 6 classes and
+exported to ONNX (see weights/model_card.json for the exact version, training data,
+split sizes and measured metrics). Inference runs through onnxruntime, so the
+service fits a 512 MB container without PyTorch.
 
-IMPORTANT:
-If actual model weights (.pt or .pth) are present in the weights/ directory,
-this module runs PyTorch inference. If weights are absent, it operates in
-an explicitly labeled DEMO_MOCK mode and never claims real inference.
+Honesty rules enforced here:
+- Real inference is reported only when the ONNX model actually loaded and ran.
+- If the model file is missing or fails to load, the service answers in an
+  explicitly labelled DEMO_MOCK mode (is_mock=True) and never presents a
+  heuristic output as a model prediction.
+- Accuracy figures come from the model card, which is written by the training
+  pipeline from the held-out test split. Nothing is hardcoded here.
 """
 
+import io
+import json
 import os
 import time
-import io
-import math
-from typing import Dict, Any, List, Optional, Tuple
-from pydantic import BaseModel, Field
-from PIL import Image
-import numpy as np
+from typing import Any, Dict, List, Optional, Tuple
 
-# 6 Canonical Classes
+from PIL import Image, ImageOps
+import numpy as np
+from pydantic import BaseModel
+
+# Canonical class order. Index i of this list is the model's output index i.
 CLASSES: List[str] = [
     "Clean",
     "Bird-Drop",
     "Dusty",
     "Snow-Covered",
     "Electrical-Damage",
-    "Physical-Damage"
+    "Physical-Damage",
 ]
 
 CLASS_DESCRIPTIONS: Dict[str, str] = {
@@ -49,72 +44,32 @@ CLASS_DESCRIPTIONS: Dict[str, str] = {
     "Dusty": "Uniform or scattered particulate deposition causing irradiance attenuation and optical reflectance.",
     "Snow-Covered": "Cryospheric accumulation obstructing incident photons and reducing power generation to near zero.",
     "Electrical-Damage": "Internal electrical anomaly, potential bypass diode failure, PID, or hot-spot cell degradation.",
-    "Physical-Damage": "Mechanical fracture, glass breakage, cell crack, microcracking, or delamination."
+    "Physical-Damage": "Mechanical fracture, glass breakage, cell crack, microcracking, or delamination.",
 }
 
-MODEL_METADATA: Dict[str, Dict[str, Any]] = {
-    "resnet50": {
-        "name": "Fine-Tuned ResNet-50",
-        "architecture": "ResNet-50 (Residual Networks with 50 layers)",
-        "reported_val_accuracy": 91.38,
-        "input_resolution": "224x224",
-        "weights_file": "resnet50_solar.pth",
-        "description": "Deep residual convolutional network with bottleneck blocks, pre-trained on ImageNet and fine-tuned on solar panel fault dataset."
-    },
-    "ensemble": {
-        "name": "Soft Voting Ensemble",
-        "architecture": "Soft Voting Ensemble (ResNet-50 + EfficientNet-B0)",
-        "reported_val_accuracy": 90.23,
-        "input_resolution": "224x224",
-        "weights_file": "ensemble_weights.pth",
-        "description": "Weighted probability averaging of top deep convolutional feature extractors."
-    },
-    "efficientnet_b0": {
-        "name": "Fine-Tuned EfficientNet-B0",
-        "architecture": "EfficientNet-B0 (Compound Scaling)",
-        "reported_val_accuracy": 87.93,
-        "input_resolution": "224x224",
-        "weights_file": "efficientnet_b0_solar.pth",
-        "description": "Lightweight, compute-efficient CNN optimized via compound depth, width, and resolution scaling."
-    },
-    "svm": {
-        "name": "Tuned Support Vector Machine",
-        "architecture": "RBF Kernel SVM on Flattened/PCA Features",
-        "reported_val_accuracy": 71.84,
-        "input_resolution": "128x128",
-        "weights_file": "svm_model.joblib",
-        "description": "Classical machine learning baseline evaluated on engineered color histogram and texture descriptors."
-    },
-    "xgboost": {
-        "name": "Tuned XGBoost Classifier",
-        "architecture": "Gradient Boosted Decision Trees",
-        "reported_val_accuracy": 69.54,
-        "input_resolution": "Tabular/Hist",
-        "weights_file": "xgboost_model.json",
-        "description": "Ensemble gradient boosted tree classifier using extracted feature vectors."
-    },
-    "random_forest": {
-        "name": "Tuned Random Forest",
-        "architecture": "Random Forest (200 Estimators)",
-        "reported_val_accuracy": 67.24,
-        "input_resolution": "Tabular/Hist",
-        "weights_file": "rf_model.joblib",
-        "description": "Bagged ensemble of decision trees trained on extracted image statistics."
-    },
-    "custom_cnn": {
-        "name": "Custom CNN (From Scratch)",
-        "architecture": "4-Layer Convolutional Neural Network",
-        "reported_val_accuracy": 51.15,
-        "input_resolution": "150x150",
-        "weights_file": "custom_cnn.pth",
-        "description": "Baseline convolutional network initialized with random weights, trained without transfer learning."
-    }
-}
+MODEL_FILE = "solarmind_mobilenetv3_small_v1.onnx"
+CARD_FILE = "model_card.json"
+
+# weights/ sits at the service root, next to app/.
+_SERVICE_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DEFAULT_MODEL_DIR = os.environ.get("MODEL_DIR") or os.path.join(_SERVICE_ROOT, "weights")
+
+ONNX_AVAILABLE = False
+try:  # onnxruntime is the only runtime needed in production
+    import onnxruntime as ort
+
+    ONNX_AVAILABLE = True
+except ImportError:  # pragma: no cover - exercised only when the dep is absent
+    ort = None  # type: ignore
 
 
 class PredictionResult(BaseModel):
     model_name: str
     model_architecture: str
+    model_version: str
+    model_file: Optional[str] = None
+    runtime: str
+    requested_model: str
     predicted_class: str
     class_index: int
     confidence: float
@@ -131,123 +86,199 @@ class PredictionResult(BaseModel):
     )
 
 
-# Torch Import with graceful fallback
-TORCH_AVAILABLE = False
-try:
-    import torch
-    import torchvision.transforms as transforms
-    TORCH_AVAILABLE = True
-except ImportError:
-    TORCH_AVAILABLE = False
-
-
 class SolarClassifier:
-    def __init__(self, weights_dir: str = "./weights"):
-        self.weights_dir = weights_dir
-        self.loaded_models: Dict[str, Any] = {}
-        self.check_available_weights()
+    def __init__(self, model_dir: Optional[str] = None):
+        self.model_dir = model_dir or DEFAULT_MODEL_DIR
+        self.model_path = os.path.join(self.model_dir, MODEL_FILE)
+        self.card: Dict[str, Any] = self._load_card()
+        self.classes: List[str] = list(self.card.get("classes") or CLASSES)
+        self.session: Any = None
+        self.load_error: Optional[str] = None
+        self.input_size: int = int(self.card.get("input_size") or 224)
+        self.mean = np.array([0.485, 0.456, 0.406], dtype=np.float32)
+        self.std = np.array([0.229, 0.224, 0.225], dtype=np.float32)
+        self._load_model()
 
-    def check_available_weights(self) -> Dict[str, bool]:
-        """Scans the weights directory to check which artifact files exist."""
-        available = {}
-        if not os.path.exists(self.weights_dir):
-            try:
-                os.makedirs(self.weights_dir, exist_ok=True)
-            except Exception:
-                pass
+    # ------------------------------------------------------------------ setup
+    def _load_card(self) -> Dict[str, Any]:
+        path = os.path.join(self.model_dir, CARD_FILE)
+        try:
+            with open(path, "r", encoding="utf-8") as fh:
+                return json.load(fh)
+        except Exception:
+            return {}
 
-        for key, meta in MODEL_METADATA.items():
-            filename = meta.get("weights_file")
-            path = os.path.join(self.weights_dir, filename) if filename else ""
-            available[key] = bool(path and os.path.isfile(path))
-        return available
+    def _load_model(self) -> None:
+        if not ONNX_AVAILABLE:
+            self.load_error = "onnxruntime is not installed"
+            return
+        if not os.path.isfile(self.model_path):
+            self.load_error = f"model file not found: {os.path.basename(self.model_path)}"
+            return
+        try:
+            so = ort.SessionOptions()
+            so.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+            self.session = ort.InferenceSession(
+                self.model_path, sess_options=so, providers=["CPUExecutionProvider"]
+            )
+        except Exception as exc:  # corrupt file, unsupported ops, OOM...
+            self.session = None
+            self.load_error = f"failed to load ONNX model: {exc}"
 
-    def preprocess_image(self, image_bytes: bytes) -> Tuple[Image.Image, int, int]:
-        """Validates and opens image bytes, returning PIL image and dimensions."""
+    def reload(self) -> Dict[str, Any]:
+        """Re-scan the weights directory (used by the health endpoint)."""
+        self.card = self._load_card()
+        self.classes = list(self.card.get("classes") or CLASSES)
+        self.input_size = int(self.card.get("input_size") or 224)
+        self.session = None
+        self.load_error = None
+        self._load_model()
+        return self.health_info()
+
+    @property
+    def model_available(self) -> bool:
+        return self.session is not None
+
+    @property
+    def model_version(self) -> str:
+        return str(self.card.get("version") or ("unversioned" if self.model_available else "none"))
+
+    @property
+    def model_name(self) -> str:
+        return str(self.card.get("name") or "SolarMind MobileNetV3-Small (6-class)")
+
+    @property
+    def model_architecture(self) -> str:
+        return str(self.card.get("architecture") or "MobileNetV3-Small (ONNX)")
+
+    def health_info(self) -> Dict[str, Any]:
+        metrics = self.card.get("metrics", {}) or {}
+        test = metrics.get("test", {}) or {}
+        return {
+            "model_available": self.model_available,
+            "model_version": self.model_version if self.model_available else "none",
+            "model_file": MODEL_FILE,
+            "model_bytes": os.path.getsize(self.model_path) if os.path.isfile(self.model_path) else 0,
+            "onnxruntime_available": ONNX_AVAILABLE,
+            "load_error": self.load_error,
+            "inference_runtime": "onnxruntime" if self.model_available else "none",
+            "trained_at": self.card.get("trained_at"),
+            "dataset": self.card.get("dataset"),
+            "license": self.card.get("license"),
+            "measured_test_accuracy": test.get("accuracy"),
+            "measured_test_macro_f1": test.get("macro_f1"),
+            "measured_test_samples": test.get("samples"),
+        }
+
+    # -------------------------------------------------------------- inference
+    def preprocess_image(self, image_bytes: bytes) -> Image.Image:
         try:
             image = Image.open(io.BytesIO(image_bytes))
-            image.verify()  # Verify integrity
-            # Reopen after verify
-            image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
-            return image, image.width, image.height
-        except Exception as e:
-            raise ValueError(f"Invalid or corrupted image format: {str(e)}")
+            image.verify()
+            image = Image.open(io.BytesIO(image_bytes))
+            image = ImageOps.exif_transpose(image).convert("RGB")
+            return image
+        except Exception as exc:
+            raise ValueError(f"Invalid or corrupted image format: {exc}")
 
-    def predict(self, image_bytes: bytes, model_name: str = "resnet50") -> PredictionResult:
+    def _to_tensor(self, image: Image.Image) -> np.ndarray:
+        """Resize shorter side -> center crop -> ImageNet normalisation.
+
+        Kept deliberately identical to the preprocessing used to produce the
+        measured metrics in weights/model_card.json.
         """
-        Runs prediction pipeline:
-        1. Validates image
-        2. Checks model weights
-        3. Runs real PyTorch inference if weights exist, else transparent deterministic mock demo
-        """
-        start_time = time.perf_counter()
-        normalized_model = model_name.lower().replace("-", "_").replace(" ", "_")
-        if normalized_model not in MODEL_METADATA:
-            normalized_model = "resnet50"
+        size = self.input_size
+        w, h = image.size
+        short = int(round(size * 1.14))  # 255 for 224
+        if w <= h:
+            nw, nh = short, max(short, int(round(h * short / w)))
+        else:
+            nh, nw = short, max(short, int(round(w * short / h)))
+        image = image.resize((nw, nh), Image.BILINEAR)
+        left = (nw - size) // 2
+        top = (nh - size) // 2
+        image = image.crop((left, top, left + size, top + size))
+        arr = np.asarray(image, dtype=np.float32) / 255.0
+        arr = (arr - self.mean) / self.std
+        arr = np.transpose(arr, (2, 0, 1))[None, ...]
+        return np.ascontiguousarray(arr, dtype=np.float32)
 
-        meta = MODEL_METADATA[normalized_model]
-        image, width, height = self.preprocess_image(image_bytes)
+    def predict(self, image_bytes: bytes, model_name: str = "default") -> PredictionResult:
+        start = time.perf_counter()
+        image = self.preprocess_image(image_bytes)
+        requested = model_name or "default"
 
-        weights_exist = self.check_available_weights().get(normalized_model, False)
-
-        # Real PyTorch Inference Branch (If weights file exists and torch is present)
-        if TORCH_AVAILABLE and weights_exist:
+        if self.model_available:
             try:
-                result = self._run_pytorch_inference(image, normalized_model)
-                elapsed = (time.perf_counter() - start_time) * 1000.0
-                result.inference_time_ms = round(elapsed, 2)
-                return result
-            except Exception as e:
-                # Log error and fallback to documented mock
-                pass
+                tensor = self._to_tensor(image)
+                logits = self.session.run(None, {self.session.get_inputs()[0].name: tensor})[0][0]
+                probs_arr = self._softmax(np.asarray(logits, dtype=np.float64))
+                idx = int(np.argmax(probs_arr))
+                elapsed = (time.perf_counter() - start) * 1000.0
+                probs = {self.classes[i]: round(float(probs_arr[i]), 4) for i in range(len(self.classes))}
+                predicted = self.classes[idx]
+                return PredictionResult(
+                    model_name=self.model_name,
+                    model_architecture=self.model_architecture,
+                    model_version=self.model_version,
+                    model_file=MODEL_FILE,
+                    runtime="onnxruntime",
+                    requested_model=requested,
+                    predicted_class=predicted,
+                    class_index=idx,
+                    confidence=round(float(probs_arr[idx]), 4),
+                    probabilities=probs,
+                    class_description=CLASS_DESCRIPTIONS.get(predicted, ""),
+                    inference_time_ms=round(elapsed, 2),
+                    is_mock=False,
+                    status="REAL_INFERENCE",
+                    weights_available=True,
+                )
+            except Exception as exc:  # never fake a result on inference failure
+                self.load_error = f"inference failed: {exc}"
 
-        # Explicit Mock / Demo Branch
-        # Uses image color histograms & aspect variance deterministically to produce
-        # realistic, consistent demonstration outputs while clearly labeling `is_mock: True`
-        probs, pred_idx = self._generate_transparent_mock_probabilities(image, normalized_model)
-        elapsed = (time.perf_counter() - start_time) * 1000.0
-
-        predicted_class = CLASSES[pred_idx]
-        confidence = probs[predicted_class]
-
+        # Explicit, clearly labelled fallback. No model claims are made here.
+        probs, idx = self._generate_transparent_mock_probabilities(image)
+        elapsed = (time.perf_counter() - start) * 1000.0
+        predicted = CLASSES[idx]
+        reason = self.load_error or "no trained model file present"
         return PredictionResult(
-            model_name=meta["name"],
-            model_architecture=meta["architecture"],
-            predicted_class=predicted_class,
-            class_index=pred_idx,
-            confidence=round(confidence, 4),
+            model_name="DEMO heuristic (no trained model loaded)",
+            model_architecture="Colour-histogram heuristic, not a trained network",
+            model_version="none",
+            model_file=None,
+            runtime="none",
+            requested_model=requested,
+            predicted_class=predicted,
+            class_index=idx,
+            confidence=round(probs[predicted], 4),
             probabilities={k: round(v, 4) for k, v in probs.items()},
-            class_description=CLASS_DESCRIPTIONS[predicted_class],
+            class_description=CLASS_DESCRIPTIONS[predicted],
             inference_time_ms=round(elapsed, 2),
             is_mock=True,
-            status="DEMO_MOCK_MODE (Model weights file missing in ./weights directory)",
-            weights_available=False
+            status=f"DEMO_MOCK_MODE ({reason})",
+            weights_available=False,
         )
 
+    @staticmethod
+    def _softmax(x: np.ndarray) -> np.ndarray:
+        e = np.exp(x - np.max(x))
+        return e / e.sum()
+
+    # ------------------------------------------------------------ demo branch
     def _generate_transparent_mock_probabilities(
-        self, image: Image.Image, model_name: str
+        self, image: Image.Image
     ) -> Tuple[Dict[str, float], int]:
+        """Deterministic colour heuristics used only when no model is loaded.
+
+        Every response built from this path is flagged is_mock=True.
         """
-        Deterministic feature-based demo generator.
-        Inspects real image color attributes (brightness, variance, color channels)
-        so the demo feels responsive to actual images (e.g. dark vs white/snow vs brown/dusty)
-        while explicitly tagged as DEMO_MOCK.
-        """
-        # Downsample for fast feature analysis
-        thumb = image.convert("RGB").resize((64, 64))
-        arr = np.asarray(thumb, dtype=np.float32)
-        avg_r = float(np.mean(arr[:, :, 0]))
-        avg_g = float(np.mean(arr[:, :, 1]))
-        avg_b = float(np.mean(arr[:, :, 2]))
+        small = image.resize((64, 64))
+        arr = np.asarray(small, dtype=np.float64)
+        avg_r, avg_g, avg_b = arr[..., 0].mean(), arr[..., 1].mean(), arr[..., 2].mean()
         luminance = 0.299 * avg_r + 0.587 * avg_g + 0.114 * avg_b
 
-        # High luminance with high blue/white -> Snow-Covered bias
-        # Brown/yellowish tint (avg_r > avg_b) -> Dusty bias
-        # High contrast localized spots -> Bird-Drop bias
-        # Dark or unbalanced spots -> Electrical/Physical-Damage bias
-        # Clean balanced panel (deep blue/black) -> Clean bias
-        scores = [0.1] * 6
-
+        scores = [0.1] * len(CLASSES)
         if luminance > 190 and avg_b > 180:
             scores[3] += 1.8  # Snow-Covered
         elif avg_r > 120 and avg_g > 100 and avg_b < 90:
@@ -255,78 +286,15 @@ class SolarClassifier:
         elif luminance < 80 and avg_b > avg_r:
             scores[0] += 1.7  # Clean
         elif avg_r > avg_b + 30:
-            scores[4] += 1.5  # Electrical-Damage / hot spot
+            scores[4] += 1.5  # Electrical-Damage
         elif (avg_r + avg_g + avg_b) % 2 == 0:
             scores[1] += 1.3  # Bird-Drop
         else:
             scores[5] += 1.4  # Physical-Damage
 
-        # Softmax normalization
-        exp_scores = [math.exp(s) for s in scores]
-        sum_exp = sum(exp_scores)
-        probs_list = [s / sum_exp for s in exp_scores]
-
-        best_idx = int(max(range(len(probs_list)), key=lambda i: probs_list[i]))
-        probs_dict = {CLASSES[i]: probs_list[i] for i in range(len(CLASSES))}
-
-        return probs_dict, best_idx
-
-    def _run_pytorch_inference(self, image: Image.Image, model_name: str) -> PredictionResult:
-        """Loads weights and executes real PyTorch inference."""
-        meta = MODEL_METADATA[model_name]
-        # Real PyTorch logic
-        # Standard ImageNet transform for fine-tuned models
-        preprocess = transforms.Compose([
-            transforms.Resize(256),
-            transforms.CenterCrop(224),
-            transforms.ToTensor(),
-            transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
-        ])
-        input_tensor = preprocess(image).unsqueeze(0)  # Add batch dim
-
-        # Check cached model
-        if model_name not in self.loaded_models:
-            weights_path = os.path.join(self.weights_dir, meta["weights_file"])
-            # Load torch model structure
-            import torchvision.models as models
-            if model_name == "resnet50":
-                model = models.resnet50(weights=None)
-                model.fc = torch.nn.Linear(model.fc.in_features, len(CLASSES))
-            elif model_name == "efficientnet_b0":
-                model = models.efficientnet_b0(weights=None)
-                model.classifier[1] = torch.nn.Linear(model.classifier[1].in_features, len(CLASSES))
-            else:
-                model = models.resnet50(weights=None)
-                model.fc = torch.nn.Linear(model.fc.in_features, len(CLASSES))
-
-            state_dict = torch.load(weights_path, map_location="cpu")
-            model.load_state_dict(state_dict)
-            model.eval()
-            self.loaded_models[model_name] = model
-        else:
-            model = self.loaded_models[model_name]
-
-        with torch.no_grad():
-            outputs = model(input_tensor)
-            probabilities = torch.nn.functional.softmax(outputs[0], dim=0)
-
-        probs_dict = {CLASSES[i]: float(probabilities[i]) for i in range(len(CLASSES))}
-        best_idx = int(torch.argmax(probabilities).item())
-        predicted_class = CLASSES[best_idx]
-
-        return PredictionResult(
-            model_name=meta["name"],
-            model_architecture=meta["architecture"],
-            predicted_class=predicted_class,
-            class_index=best_idx,
-            confidence=round(probs_dict[predicted_class], 4),
-            probabilities={k: round(v, 4) for k, v in probs_dict.items()},
-            class_description=CLASS_DESCRIPTIONS[predicted_class],
-            inference_time_ms=0.0,
-            is_mock=False,
-            status="REAL_INFERENCE_VERIFIED",
-            weights_available=True
-        )
+        probs = self._softmax(np.array(scores, dtype=np.float64))
+        idx = int(np.argmax(probs))
+        return {CLASSES[i]: float(probs[i]) for i in range(len(CLASSES))}, idx
 
 
 classifier_instance = SolarClassifier()

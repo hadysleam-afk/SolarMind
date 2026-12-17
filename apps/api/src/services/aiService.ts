@@ -6,6 +6,12 @@ const AI_SERVICE_URL = process.env.AI_SERVICE_URL || 'http://localhost:8000';
 export interface PredictionServiceResponse {
   model_name: string;
   model_architecture: string;
+  /** Version of the trained model that produced this prediction; 'none' in demo fallback. */
+  model_version?: string;
+  model_file?: string | null;
+  /** 'onnxruntime' when the trained model ran, 'none' otherwise. */
+  runtime?: string;
+  requested_model?: string;
   predicted_class: string;
   class_index: number;
   confidence: number;
@@ -78,7 +84,25 @@ export class AIServiceClient {
     }
   }
 
-  async predict(filePath: string, modelName: string = 'resnet50'): Promise<PredictionServiceResponse> {
+  /**
+   * The classifier actually deployed in the Python service, with the metrics
+   * measured on its held-out test split. Returns null when the service is down.
+   */
+  async getDeployedModel(): Promise<any | null> {
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 4000);
+      const res = await fetch(`${this.baseUrl}/models`, { signal: controller.signal });
+      clearTimeout(timeout);
+      if (!res.ok) return null;
+      const data: any = await res.json();
+      return data?.deployed_model ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  async predict(filePath: string, modelName: string = 'default'): Promise<PredictionServiceResponse> {
     try {
       if (!fs.existsSync(filePath)) {
         throw new Error(`Image file not found on disk: ${filePath}`);
@@ -93,7 +117,10 @@ export class AIServiceClient {
       formData.append('model', modelName);
 
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 10000); // 10s timeout
+      // The AI service runs on a free instance that sleeps when idle, and a cold
+      // start takes ~50 s. Too short a timeout silently degrades a real prediction
+      // into the demo fallback, so allow for the cold start.
+      const timeout = setTimeout(() => controller.abort(), 60000);
 
       const res = await fetch(`${this.baseUrl}/predict`, {
         method: 'POST',
@@ -200,8 +227,12 @@ export class AIServiceClient {
     }
 
     return {
-      model_name: modelName === 'resnet50' ? 'Fine-Tuned ResNet-50' : modelName,
-      model_architecture: 'ResNet-50 (Residual Deep CNN)',
+      model_name: 'Demo fallback (AI service unreachable)',
+      model_architecture: 'Deterministic heuristic fallback, not a trained network',
+      model_version: 'none',
+      model_file: null,
+      runtime: 'none',
+      requested_model: modelName,
       predicted_class: predictedClass,
       class_index: classIndex,
       confidence: probabilities[predictedClass],

@@ -1,100 +1,79 @@
 import { Router, Request, Response, NextFunction } from 'express';
-import { prisma } from '../lib/prisma';
 import { aiService } from '../services/aiService';
 
 const router = Router();
 
-const BENCHMARK_MODELS = [
+/**
+ * Published third-party results on datasets of the same kind. These are NOT
+ * measurements of this deployment; they are kept for context only and are
+ * labelled as external everywhere they are shown.
+ */
+const EXTERNAL_BENCHMARKS = [
   {
-    key: 'resnet50',
-    name: 'Fine-Tuned ResNet-50',
-    architecture: 'ResNet-50 (Residual Networks with 50 layers)',
+    key: 'literature_resnet50',
+    name: 'Fine-Tuned ResNet-50 (published)',
+    architecture: 'ResNet-50 (Residual CNN)',
     reportedValAccuracy: 91.38,
     inputResolution: '224x224 RGB',
-    weightsFile: 'resnet50_solar.pth',
+    weightsFile: 'not shipped',
     parameters: '25.6M',
-    description: 'Deep residual network initialized with ImageNet weights and fine-tuned with cross-entropy loss on 6-class solar panel dataset.',
-    strengths: 'Excellent feature extraction for fine surface textures like hairline cracks and subtle dust gradients.',
-    limitations: 'Heavier memory footprint during real-time edge drone inference.',
-    status: 'ACTIVE_CANDIDATE',
+    description:
+      'Published validation accuracy from the original Kaggle exploration notebook on the same six-class dataset. Weights are not part of this deployment.',
+    strengths: 'Strong texture features for fine cracks and dust gradients in the published study.',
+    limitations: 'Heavier than the deployed model; not runnable on a 512 MB free-tier container without a paid plan.',
+    status: 'EXTERNAL_LITERATURE',
   },
   {
-    key: 'ensemble',
-    name: 'Soft Voting Ensemble',
-    architecture: 'Soft Voting Ensemble (ResNet-50 + EfficientNet-B0)',
+    key: 'literature_ensemble',
+    name: 'Soft Voting Ensemble (published)',
+    architecture: 'ResNet-50 + EfficientNet-B0',
     reportedValAccuracy: 90.23,
     inputResolution: '224x224 RGB',
-    weightsFile: 'ensemble_weights.pth',
+    weightsFile: 'not shipped',
     parameters: '30.9M combined',
-    description: 'Weighted probability averaging combining ResNet-50 feature representations with EfficientNet-B0 scaling.',
-    strengths: 'Reduced prediction variance across borderline dusty vs clean cases.',
-    limitations: 'Requires dual inference latency.',
-    status: 'ACTIVE_CANDIDATE',
+    description: 'Published soft-voting ensemble result on the same dataset. Not part of this deployment.',
+    strengths: 'Reduces variance between dusty and clean borderline cases in the published study.',
+    limitations: 'Double inference cost; no weights available here.',
+    status: 'EXTERNAL_LITERATURE',
   },
   {
-    key: 'efficientnet_b0',
-    name: 'Fine-Tuned EfficientNet-B0',
+    key: 'literature_efficientnet_b0',
+    name: 'Fine-Tuned EfficientNet-B0 (published)',
     architecture: 'EfficientNet-B0 (Compound Scaling)',
     reportedValAccuracy: 87.93,
     inputResolution: '224x224 RGB',
-    weightsFile: 'efficientnet_b0_solar.pth',
+    weightsFile: 'not shipped',
     parameters: '5.3M',
-    description: 'Highly compute-efficient CNN using depthwise separable convolutions and compound depth/width scaling.',
-    strengths: 'Fast inference (~15ms on modern CPU), ideal for embedded edge inspection cameras.',
-    limitations: 'Slightly reduced discrimination between snow-covered and heavy bird-drop edge boundaries.',
-    status: 'ACTIVE_CANDIDATE',
+    description: 'Published EfficientNet-B0 result on the same dataset. Not part of this deployment.',
+    strengths: 'Good accuracy per parameter in the published study.',
+    limitations: 'Not deployed here.',
+    status: 'EXTERNAL_LITERATURE',
   },
   {
-    key: 'svm',
-    name: 'Tuned Support Vector Machine',
-    architecture: 'RBF Kernel SVM on Engineered Descriptors',
+    key: 'literature_svm',
+    name: 'Tuned SVM (published)',
+    architecture: 'RBF Kernel SVM on engineered descriptors',
     reportedValAccuracy: 71.84,
-    inputResolution: 'Color Histograms + Haralick Texture',
-    weightsFile: 'svm_model.joblib',
-    parameters: 'N/A (Kernel)',
-    description: 'Classical machine learning baseline using handcrafted statistical color and texture features.',
-    strengths: 'Interpretable decision boundaries with zero GPU requirement.',
-    limitations: 'Struggles with non-linear lighting variations and shadowing.',
-    status: 'BASELINE_BENCHMARK',
+    inputResolution: 'Color histograms + texture',
+    weightsFile: 'not shipped',
+    parameters: 'N/A (kernel)',
+    description: 'Classical baseline from the published study.',
+    strengths: 'Interpretable, no GPU required.',
+    limitations: 'Sensitive to lighting variation in the published results.',
+    status: 'EXTERNAL_LITERATURE',
   },
   {
-    key: 'xgboost',
-    name: 'Tuned XGBoost Classifier',
-    architecture: 'Gradient Boosted Decision Trees',
-    reportedValAccuracy: 69.54,
-    inputResolution: 'Extracted Feature Vectors',
-    weightsFile: 'xgboost_model.json',
-    parameters: '500 Trees',
-    description: 'Ensemble gradient boosted tree classifier trained on extracted image statistics.',
-    strengths: 'Fast tabular evaluation and feature importance ranking.',
-    limitations: 'Loses spatial structural relationships inherent in pixel neighborhoods.',
-    status: 'BASELINE_BENCHMARK',
-  },
-  {
-    key: 'random_forest',
-    name: 'Tuned Random Forest',
-    architecture: 'Random Forest (200 Estimators)',
-    reportedValAccuracy: 67.24,
-    inputResolution: 'Extracted Feature Vectors',
-    weightsFile: 'rf_model.joblib',
-    parameters: '200 Trees',
-    description: 'Bagged ensemble of decision trees trained on color moments and local binary patterns (LBP).',
-    strengths: 'Resistant to feature collinearity and fast training.',
-    limitations: 'Sub-70% validation accuracy insufficient for high-consequence defect screening.',
-    status: 'BASELINE_BENCHMARK',
-  },
-  {
-    key: 'custom_cnn',
-    name: 'Custom CNN (From Scratch)',
-    architecture: '4-Layer Convolutional Network',
+    key: 'literature_custom_cnn',
+    name: 'Custom CNN from scratch (published)',
+    architecture: '4-layer convolutional network',
     reportedValAccuracy: 51.15,
     inputResolution: '150x150 RGB',
-    weightsFile: 'custom_cnn.pth',
+    weightsFile: 'not shipped',
     parameters: '1.2M',
-    description: 'Baseline convolutional architecture trained from random initialization without transfer learning.',
-    strengths: 'Lightweight architecture demonstrating the critical necessity of pre-training.',
-    limitations: 'Severe overfitting on limited training sample sizes, yielding only 51.15% validation accuracy.',
-    status: 'BASELINE_BENCHMARK',
+    description: 'Published from-scratch baseline, showing how much transfer learning matters on this dataset size.',
+    strengths: 'Illustrates the value of pre-training.',
+    limitations: 'Underfits the six classes.',
+    status: 'EXTERNAL_LITERATURE',
   },
 ];
 
@@ -102,20 +81,64 @@ const BENCHMARK_MODELS = [
 router.get('/', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const health = await aiService.checkHealth();
-    const weightsStatus = health.details?.weights_available || {};
+    const aiDetails: any = health.details || {};
+    const deployedRaw: any = await aiService.getDeployedModel();
 
-    const models = BENCHMARK_MODELS.map(m => ({
+    const deployed = deployedRaw
+      ? {
+          key: 'solarmind_mobilenetv3_small_v1',
+          name: deployedRaw.name || 'SolarMind MobileNetV3-Small',
+          architecture: deployedRaw.architecture || 'MobileNetV3-Small (fine-tuned, ONNX)',
+          // Measured on the held-out test split by the training pipeline.
+          reportedValAccuracy:
+            deployedRaw.measured_test_accuracy != null
+              ? Number((deployedRaw.measured_test_accuracy * 100).toFixed(2))
+              : 0,
+          measuredTestAccuracy:
+            deployedRaw.measured_test_accuracy != null
+              ? Number((deployedRaw.measured_test_accuracy * 100).toFixed(2))
+              : null,
+          measuredTestMacroF1:
+            deployedRaw.measured_test_macro_f1 != null
+              ? Number((deployedRaw.measured_test_macro_f1 * 100).toFixed(2))
+              : null,
+          measuredTestSamples: deployedRaw.measured_test_samples ?? null,
+          inputResolution: deployedRaw.input_resolution || '224x224 RGB',
+          weightsFile: deployedRaw.weights_file || 'solarmind_mobilenetv3_small_v1.onnx',
+          parameters: deployedRaw.parameters || '~2.5M',
+          description:
+            'The classifier actually serving /predict: MobileNetV3-Small fine-tuned on six surface classes and exported to ONNX. Metrics are measured on a held-out test split never used for training or model selection.',
+          strengths: 'Small ONNX artifact, CPU inference on a 512 MB container, measured on held-out data.',
+          limitations:
+            'Trained on a public dataset of web-collected panel photos; field photos from a specific site may differ. Not a certified electrical diagnostic.',
+          weightsPresent: Boolean(deployedRaw.weights_present),
+          runtimeMode: deployedRaw.weights_present ? 'REAL_ONNX_MODEL' : 'DEMO_MOCK_FALLBACK',
+          status: deployedRaw.status || (deployedRaw.weights_present ? 'DEPLOYED' : 'MISSING_WEIGHTS'),
+          evaluationSource: 'MEASURED_HELD_OUT_TEST',
+          modelVersion: deployedRaw.model_version || 'none',
+          dataset: deployedRaw.dataset || null,
+          license: deployedRaw.license || null,
+          licenseNote: deployedRaw.license_note || null,
+          perClassTest: deployedRaw.per_class_test || null,
+        }
+      : null;
+
+    const external = EXTERNAL_BENCHMARKS.map(m => ({
       ...m,
-      weightsPresent: Boolean(weightsStatus[m.key]),
-      runtimeMode: weightsStatus[m.key] ? 'REAL_TORCH_WEIGHTS' : 'DEMO_MOCK_FALLBACK',
+      weightsPresent: false,
+      runtimeMode: 'NOT_DEPLOYED',
+      evaluationSource: 'EXTERNAL_LITERATURE',
     }));
 
     return res.json({
       success: true,
       data: {
-        models,
+        models: deployed ? [deployed, ...external] : external,
+        deployedModel: deployed,
+        aiServiceOnline: health.isOnline,
+        aiModelVersion: aiDetails.model_version || 'none',
         evaluationDataset: {
-          name: 'Solar Panel Clean and Faulty Images Dataset',
+          name: 'Solar Panel Fault Dataset (Kaggle, CC0) — six surface classes',
           classes: [
             'Clean',
             'Bird-Drop',
@@ -126,7 +149,7 @@ router.get('/', async (req: Request, res: Response, next: NextFunction) => {
           ],
           totalClasses: 6,
           evaluationContext:
-            'Reported accuracy values are based on validation split evaluations from Kaggle research experiments. They represent empirical comparative benchmarks, not unverified production test guarantees.',
+            'The deployed model entry carries metrics measured on a held-out test split by the training pipeline. Entries marked EXTERNAL_LITERATURE are published third-party results and are not measurements of this deployment.',
         },
       },
     });

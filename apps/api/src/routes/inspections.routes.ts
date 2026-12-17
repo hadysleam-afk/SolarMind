@@ -62,7 +62,7 @@ router.post(
         return res.status(400).json({ success: false, error: 'No image file uploaded' });
       }
 
-      const { panelId, modelName = 'resnet50', notes, voltage, current, irradiance, ambientTemp } = req.body;
+      const { panelId, modelName = 'default', notes, voltage, current, irradiance, ambientTemp } = req.body;
 
       if (!panelId) {
         // Clean up file if validation fails
@@ -119,7 +119,10 @@ router.post(
           probabilitiesJson: JSON.stringify(predictionResponse.probabilities),
           inferenceTimeMs: predictionResponse.inference_time_ms,
           isMock: predictionResponse.is_mock,
-          statusNote: predictionResponse.status,
+          statusNote:
+            predictionResponse.model_version && predictionResponse.model_version !== 'none'
+              ? `${predictionResponse.status} · model ${predictionResponse.model_version}`
+              : predictionResponse.status,
         },
       });
 
