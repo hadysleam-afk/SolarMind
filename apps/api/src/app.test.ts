@@ -11,16 +11,20 @@ describe('SolarMind AI API Server', () => {
     expect(res.body.service).toContain('SolarMind AI');
   });
 
-  it('GET /api/v1/models returns evaluated benchmark models', async () => {
+  it('GET /api/v1/models lists the deployed model and labels published figures as external', async () => {
     const res = await request(app).get('/api/v1/models');
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
     expect(Array.isArray(res.body.data.models)).toBe(true);
-    expect(res.body.data.models.length).toBeGreaterThanOrEqual(7);
+    // Five published benchmarks, plus the deployed model when the AI service answers.
+    expect(res.body.data.models.length).toBeGreaterThanOrEqual(5);
 
-    const resnet = res.body.data.models.find((m: any) => m.key === 'resnet50');
-    expect(resnet).toBeDefined();
-    expect(resnet.reportedValAccuracy).toBe(91.38);
+    const published = res.body.data.models.find((m: any) => m.key === 'literature_resnet50');
+    expect(published).toBeDefined();
+    expect(published.reportedValAccuracy).toBe(91.38);
+    // A published number is never presented as this deployment's own measurement.
+    expect(published.evaluationSource).toBe('EXTERNAL_LITERATURE');
+    expect(published.weightsPresent).toBe(false);
   });
 
   it('POST /api/v1/physics/calculate performs first-principles PV calculations', async () => {
