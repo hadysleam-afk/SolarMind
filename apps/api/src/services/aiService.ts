@@ -43,6 +43,18 @@ export interface PhysicsServiceResponse {
   notes: string[];
 }
 
+const MIME_BY_EXTENSION: Record<string, string> = {
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.bmp': 'image/bmp',
+};
+
+/** MIME type for an uploaded inspection image, derived from its extension. */
+const mimeTypeForPath = (filePath: string): string =>
+  MIME_BY_EXTENSION[path.extname(filePath).toLowerCase()] || 'application/octet-stream';
+
 export class AIServiceClient {
   private baseUrl: string;
 
@@ -73,7 +85,9 @@ export class AIServiceClient {
       }
 
       const fileBuffer = fs.readFileSync(filePath);
-      const blob = new Blob([fileBuffer]);
+      // The Python service validates the upload MIME type, so send the real one
+      // instead of the default application/octet-stream.
+      const blob = new Blob([fileBuffer], { type: mimeTypeForPath(filePath) });
       const formData = new FormData();
       formData.append('file', blob, path.basename(filePath));
       formData.append('model', modelName);
