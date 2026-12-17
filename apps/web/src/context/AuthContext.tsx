@@ -5,6 +5,7 @@ export interface User {
   name: string;
   email: string;
   role: 'ADMIN' | 'ENGINEER' | 'VIEWER';
+  organization?: { id: string; name: string; role: string } | null;
 }
 
 export interface LoginResult {

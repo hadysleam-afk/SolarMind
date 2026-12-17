@@ -27,6 +27,8 @@ const PNG_BYTES = Buffer.from(
 
 let userA: { id: string; email: string; role: string };
 let userB: { id: string; email: string; role: string };
+let orgA: { id: string };
+let orgB: { id: string };
 let tokenA: string;
 let tokenB: string;
 let siteAId: string;
@@ -44,6 +46,9 @@ beforeAll(async () => {
   await prisma.inspection.deleteMany();
   await prisma.solarPanel.deleteMany();
   await prisma.solarSite.deleteMany();
+  await prisma.invitation.deleteMany();
+  await prisma.membership.deleteMany();
+  await prisma.organization.deleteMany();
   await prisma.user.deleteMany();
 
   const passwordHash = await bcrypt.hash('Test-Password-2026', 4);
@@ -55,6 +60,12 @@ beforeAll(async () => {
     data: { name: 'Engineer B', email: 'engineer.b@test.local', passwordHash, role: 'ENGINEER' },
   });
 
+  // Two separate companies: A owns the records below, B must never see them.
+  orgA = await prisma.organization.create({ data: { name: 'Company A' } });
+  orgB = await prisma.organization.create({ data: { name: 'Company B' } });
+  await prisma.membership.create({ data: { userId: userA.id, orgId: orgA.id, role: 'OWNER' } });
+  await prisma.membership.create({ data: { userId: userB.id, orgId: orgB.id, role: 'OWNER' } });
+
   tokenA = signAccessToken(userA);
   tokenB = signAccessToken(userB);
 
@@ -65,12 +76,19 @@ beforeAll(async () => {
       capacityKw: 120,
       installationDate: new Date('2026-01-10T00:00:00.000Z'),
       userId: userA.id,
+      orgId: orgA.id,
     },
   });
   siteAId = site.id;
 
   const panel = await prisma.solarPanel.create({
-    data: { siteId: site.id, panelCode: 'A-STR01-MOD01', manufacturer: 'LONGi', modelNumber: 'LR5-540M' },
+    data: {
+      siteId: site.id,
+      orgId: orgA.id,
+      panelCode: 'A-STR01-MOD01',
+      manufacturer: 'LONGi',
+      modelNumber: 'LR5-540M',
+    },
   });
   panelAId = panel.id;
 
@@ -78,6 +96,7 @@ beforeAll(async () => {
     data: {
       panelId: panel.id,
       userId: userA.id,
+      orgId: orgA.id,
       imagePath: '/uploads/test-a.png',
       originalFilename: 'test-a.png',
     },
@@ -104,6 +123,7 @@ describe('POST /auth/register', () => {
 
     expect(res.status).toBe(201);
     expect(res.body.data.user.role).toBe('VIEWER');
+    expect(res.body.data.user.organization.role).toBe('OWNER');
 
     const me = await request(app).get('/api/v1/auth/me').set(auth(res.body.data.token));
     expect(me.status).toBe(200);

@@ -524,6 +524,64 @@ export const api = {
     }
   },
 
+  async getOrg(): Promise<{
+    organization: { id: string; name: string };
+    role: string;
+    members: Array<{ userId: string; name: string; email: string; role: string; joinedAt: string }>;
+    invitations: Array<{ id: string; email: string; role: string; createdAt: string }>;
+  }> {
+    const res = await fetch(`${API_BASE}/org`, { headers: authHeaders() });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new Error(json?.error || `Could not load the team (HTTP ${res.status})`);
+    }
+    return json.data;
+  },
+
+  async inviteMember(email: string, role: string): Promise<{ ok: boolean; error?: string; message?: string }> {
+    try {
+      const res = await fetch(`${API_BASE}/org/members/invite`, {
+        method: 'POST',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ email, role }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) return { ok: false, error: json?.error || `Invite failed (HTTP ${res.status})` };
+      return { ok: true, message: json?.message };
+    } catch {
+      return { ok: false, error: 'The API is unreachable, so the invitation was not created.' };
+    }
+  },
+
+  async updateMemberRole(userId: string, role: string): Promise<{ ok: boolean; error?: string }> {
+    try {
+      const res = await fetch(`${API_BASE}/org/members/${userId}`, {
+        method: 'PATCH',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ role }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) return { ok: false, error: json?.error || `Role change failed (HTTP ${res.status})` };
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'The API is unreachable, so the role was not changed.' };
+    }
+  },
+
+  async removeMember(userId: string): Promise<{ ok: boolean; error?: string }> {
+    try {
+      const res = await fetch(`${API_BASE}/org/members/${userId}`, {
+        method: 'DELETE',
+        headers: authHeaders(),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) return { ok: false, error: json?.error || `Removal failed (HTTP ${res.status})` };
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'The API is unreachable, so the member was not removed.' };
+    }
+  },
+
   async getSites(): Promise<any[]> {
     try {
       const res = await fetch(`${API_BASE}/sites`, { headers: authHeaders() });

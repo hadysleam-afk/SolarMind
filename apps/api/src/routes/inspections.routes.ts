@@ -3,7 +3,8 @@ import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
 import { prisma } from '../lib/prisma';
-import { authenticate, AuthRequest } from '../middleware/auth';
+import { authenticate } from '../middleware/auth';
+import { requireOrg, requireOrgRole, OrgRequest } from '../middleware/org';
 import { notFound, inspectionScope, panelScope } from '../lib/authorization';
 import { aiService } from '../services/aiService';
 
@@ -53,8 +54,9 @@ router.post(
   // Authentication runs before the upload, so an unauthenticated request never reaches
   // disk and no file has to be cleaned up.
   authenticate,
+  requireOrg,
   upload.single('image'),
-  async (req: AuthRequest, res: Response, next: NextFunction) => {
+  async (req: OrgRequest, res: Response, next: NextFunction) => {
     try {
       if (!req.file) {
         return res.status(400).json({ success: false, error: 'No image file uploaded' });
@@ -70,8 +72,9 @@ router.post(
 
       // The record belongs to the caller, and only to a panel the caller owns.
       const userId = req.user!.id;
+      const orgId = req.org!.id;
       const panel = await prisma.solarPanel.findFirst({
-        where: { id: panelId, ...panelScope(userId) },
+        where: { id: panelId, ...panelScope(orgId) },
         include: { site: true },
       });
 
@@ -96,6 +99,7 @@ router.post(
         data: {
           panelId: panel.id,
           userId,
+          orgId,
           imagePath: `/uploads/${req.file.filename}`,
           originalFilename: req.file.originalname,
           notes: notes || undefined,
@@ -141,6 +145,7 @@ router.post(
         measurement = await prisma.measurement.create({
           data: {
             panelId: panel.id,
+            orgId,
             inspectionId: inspection.id,
             voltage: v,
             current: i,
@@ -184,17 +189,18 @@ router.post(
 );
 
 // GET /api/v1/inspections - the caller's own inspection history
-router.get('/', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
+router.get('/', authenticate, requireOrg, async (req: OrgRequest, res: Response, next: NextFunction) => {
   try {
     const { panelId, predictedClass, status, limit = '20', page = '1', mine } = req.query;
     const userId = req.user!.id;
+    const orgId = req.org!.id;
 
     const take = Math.min(100, Math.max(1, parseInt(String(limit), 10)));
     const skip = (Math.max(1, parseInt(String(page), 10)) - 1) * take;
 
     // Everything the caller may see, and `mine=true` narrows it to the readings they recorded.
     const whereClause: any =
-      String(mine) === 'true' ? { userId } : { ...inspectionScope(userId) };
+      String(mine) === 'true' ? { userId, orgId } : { ...inspectionScope(orgId) };
 
     if (panelId) whereClause.panelId = String(panelId);
     if (status) whereClause.status = String(status);
@@ -258,10 +264,10 @@ router.get('/', authenticate, async (req: AuthRequest, res: Response, next: Next
 });
 
 // GET /api/v1/inspections/:id
-router.get('/:id', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
+router.get('/:id', authenticate, requireOrg, async (req: OrgRequest, res: Response, next: NextFunction) => {
   try {
     const inspection = await prisma.inspection.findFirst({
-      where: { id: req.params.id, ...inspectionScope(req.user!.id) },
+      where: { id: req.params.id, ...inspectionScope(req.org!.id) },
       include: {
         panel: {
           include: { site: true },
@@ -298,10 +304,10 @@ router.get('/:id', authenticate, async (req: AuthRequest, res: Response, next: N
 });
 
 // GET /api/v1/inspections/:id/image - the stored photo, for its owner only
-router.get('/:id/image', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
+router.get('/:id/image', authenticate, requireOrg, async (req: OrgRequest, res: Response, next: NextFunction) => {
   try {
     const inspection = await prisma.inspection.findFirst({
-      where: { id: req.params.id, ...inspectionScope(req.user!.id) },
+      where: { id: req.params.id, ...inspectionScope(req.org!.id) },
       select: { imagePath: true },
     });
 

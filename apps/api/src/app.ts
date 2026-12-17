@@ -10,6 +10,7 @@ import analyticsRouter from './routes/analytics.routes';
 import physicsRouter from './routes/physics.routes';
 import modelsRouter from './routes/models.routes';
 import reportsRouter from './routes/reports.routes';
+import orgRouter from './routes/org.routes';
 import { errorHandler } from './middleware/error';
 import { securityHeaders } from './middleware/security';
 import { aiService } from './services/aiService';
@@ -92,6 +93,7 @@ export const createApp = (): Express => {
   app.use('/api/v1/physics', physicsRouter);
   app.use('/api/v1/models', modelsRouter);
   app.use('/api/v1/reports', reportsRouter);
+  app.use('/api/v1/org', orgRouter);
 
   // Centralized Error Handler
   app.use(errorHandler);

@@ -15,6 +15,7 @@ import {
   Menu,
   X,
   User as UserIcon,
+  Users,
   Sparkles,
 } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
@@ -45,6 +46,7 @@ export const Navbar: React.FC = () => {
     { to: '/assets', label: t('navAssets'), icon: Layers },
     { to: '/analytics', label: t('navAnalytics'), icon: LineChart },
     { to: '/reports', label: t('navReports'), icon: FileText },
+    { to: '/team', label: t('navTeam'), icon: Users },
     { to: '/settings', label: t('navSettings'), icon: Settings },
   ];
 
@@ -144,9 +146,14 @@ export const Navbar: React.FC = () => {
                     {user.name.split('(')[0].trim()}
                   </p>
                   <span className="text-[10px] text-solar-teal font-mono">
-                    {user.role}
+                    {user.organization?.role || user.role}
                     {isDemo && <span className="text-solar-amber"> · demo</span>}
                   </span>
+                  {user.organization?.name && (
+                    <p className="text-[10px] text-slate-400 max-w-[120px] truncate mt-0.5">
+                      {user.organization.name}
+                    </p>
+                  )}
                 </div>
               </div>
             )}

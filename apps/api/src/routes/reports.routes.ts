@@ -1,15 +1,16 @@
 import { Router, Response, NextFunction } from 'express';
 import { prisma } from '../lib/prisma';
-import { authenticate, AuthRequest } from '../middleware/auth';
+import { authenticate } from '../middleware/auth';
+import { requireOrg, requireOrgRole, OrgRequest } from '../middleware/org';
 import { notFound, inspectionScope } from '../lib/authorization';
 
 const router = Router();
 
 // GET /api/v1/reports/inspection/:id
-router.get('/inspection/:id', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
+router.get('/inspection/:id', authenticate, requireOrg, async (req: OrgRequest, res: Response, next: NextFunction) => {
   try {
     const inspection = await prisma.inspection.findFirst({
-      where: { id: req.params.id, ...inspectionScope(req.user!.id) },
+      where: { id: req.params.id, ...inspectionScope(req.org!.id) },
       include: {
         panel: {
           include: { site: true },

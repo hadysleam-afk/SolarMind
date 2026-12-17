@@ -26,11 +26,12 @@ const BLOCKED_PASSWORDS = new Set([
 const PASSWORD_MIN_LENGTH = 10;
 
 /**
- * Self-registration never accepts a role.
+ * Self-registration never accepts a global role.
  *
  * Zod strips unknown keys, so a caller that sends {"role":"ADMIN"} gets the default
- * role below. Administrator accounts are created by the seed script or by an
- * authenticated admin action, never by a stranger hitting this endpoint.
+ * global role. The role that matters is the organization role, and the only role a
+ * new account can receive at sign-up is OWNER of the organization it creates, or the
+ * role on an invitation that was issued for its email address.
  */
 const registerSchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters').max(120),
@@ -39,6 +40,7 @@ const registerSchema = z.object({
     .string()
     .min(PASSWORD_MIN_LENGTH, `Password must be at least ${PASSWORD_MIN_LENGTH} characters`)
     .max(200, 'Password is too long'),
+  organizationName: z.string().min(2, 'Organization name must be at least 2 characters').max(120).optional(),
 });
 
 const SELF_REGISTERED_ROLE = 'VIEWER';
@@ -75,6 +77,28 @@ const registerLimiter = rateLimit({
   message: 'Too many accounts created from this address. Try again later.',
 });
 
+/** The account plus the organization it belongs to, as the client needs both. */
+const withOrganization = async (userId: string) => {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true, name: true, email: true, role: true, createdAt: true },
+  });
+
+  if (!user) return null;
+
+  const membership = await prisma.membership.findUnique({
+    where: { userId },
+    include: { org: { select: { id: true, name: true } } },
+  });
+
+  return {
+    ...user,
+    organization: membership
+      ? { id: membership.orgId, name: membership.org.name, role: membership.role }
+      : null,
+  };
+};
+
 // POST /api/v1/auth/register
 router.post('/register', registerLimiter, async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -100,28 +124,63 @@ router.post('/register', registerLimiter, async (req: Request, res: Response, ne
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(data.password, salt);
 
-    const user = await prisma.user.create({
-      data: {
-        name: data.name,
-        email,
-        passwordHash,
-        role: SELF_REGISTERED_ROLE,
-      },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        role: true,
-        createdAt: true,
-      },
+    // One transaction: an account is never created without a company, and an
+    // invitation is never consumed without an account.
+    const created = await prisma.$transaction(async tx => {
+      const user = await tx.user.create({
+        data: {
+          name: data.name,
+          email,
+          passwordHash,
+          role: SELF_REGISTERED_ROLE,
+        },
+        select: { id: true, name: true, email: true, role: true, createdAt: true },
+      });
+
+      const invitation = await tx.invitation.findFirst({
+        where: { email, acceptedAt: null },
+        orderBy: { createdAt: 'asc' },
+      });
+
+      if (invitation) {
+        const organization = await tx.organization.findUnique({
+          where: { id: invitation.orgId },
+          select: { id: true, name: true },
+        });
+        await tx.membership.create({
+          data: { userId: user.id, orgId: invitation.orgId, role: invitation.role },
+        });
+        await tx.invitation.update({
+          where: { id: invitation.id },
+          data: { acceptedAt: new Date() },
+        });
+
+        return {
+          user,
+          organization: { id: invitation.orgId, name: organization?.name ?? 'Organization', role: invitation.role },
+        };
+      }
+
+      const organization = await tx.organization.create({
+        data: { name: data.organizationName?.trim() || `${data.name}'s organization` },
+        select: { id: true, name: true },
+      });
+      await tx.membership.create({
+        data: { userId: user.id, orgId: organization.id, role: 'OWNER' },
+      });
+
+      return { user, organization: { ...organization, role: 'OWNER' } };
     });
 
-    const token = signAccessToken(user);
+    const token = signAccessToken(created.user);
 
     return res.status(201).json({
       success: true,
       message: 'Account registered successfully',
-      data: { user, token },
+      data: {
+        user: { ...created.user, organization: created.organization },
+        token,
+      },
     });
   } catch (err) {
     next(err);
@@ -155,20 +214,12 @@ router.post('/login', loginIpLimiter, loginAccountLimiter, async (req: Request, 
     resetRateLimit('login-account', email);
 
     const token = signAccessToken(user);
+    const account = await withOrganization(user.id);
 
     return res.json({
       success: true,
       message: 'Authentication successful',
-      data: {
-        user: {
-          id: user.id,
-          name: user.name,
-          email: user.email,
-          role: user.role,
-          createdAt: user.createdAt,
-        },
-        token,
-      },
+      data: { user: account, token },
     });
   } catch (err) {
     next(err);
@@ -178,16 +229,7 @@ router.post('/login', loginIpLimiter, loginAccountLimiter, async (req: Request, 
 // GET /api/v1/auth/me
 router.get('/me', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    const user = await prisma.user.findUnique({
-      where: { id: req.user?.id },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        role: true,
-        createdAt: true,
-      },
-    });
+    const user = await withOrganization(req.user!.id);
 
     if (!user) {
       return res.status(404).json({ success: false, error: 'User not found' });
