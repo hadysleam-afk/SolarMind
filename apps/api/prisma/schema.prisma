@@ -22,6 +22,10 @@ model User {
   inspections Inspection[]
   maintenance MaintenanceRecord[]
   membership  Membership?
+  assignedWorkOrders WorkOrder[]      @relation("WorkOrderAssignee")
+  createdWorkOrders  WorkOrder[]      @relation("WorkOrderCreator")
+  workOrderEvents    WorkOrderEvent[]
+  workOrderPhotos    WorkOrderPhoto[]
 
   @@map("users")
 }
@@ -41,6 +45,9 @@ model Organization {
   measurements  Measurement[]
   maintenance   MaintenanceRecord[]
   siteEconomics SiteEconomics[]
+  workOrders    WorkOrder[]
+  workOrderEvents WorkOrderEvent[]
+  workOrderPhotos WorkOrderPhoto[]
 
   @@map("organizations")
 }
@@ -97,6 +104,7 @@ model SolarSite {
 
   panels    SolarPanel[]
   economics SiteEconomics?
+  workOrders WorkOrder[]
 
   @@index([orgId])
   @@map("solar_sites")
@@ -126,6 +134,7 @@ model SolarPanel {
   inspections  Inspection[]
   measurements Measurement[]
   maintenance  MaintenanceRecord[]
+  workOrders   WorkOrder[]
 
   @@index([orgId])
   @@map("solar_panels")
@@ -149,6 +158,7 @@ model Inspection {
 
   prediction   Prediction?
   measurements Measurement[]
+  workOrders   WorkOrder[]
 
   @@index([orgId])
   @@map("inspections")
@@ -248,4 +258,84 @@ model ModelVersion {
   createdAt           DateTime @default(now())
 
   @@map("model_versions")
+}
+
+/// A job someone has to do about a defect: who owns it, by when, and what happened.
+/// Every change is appended to work_order_events, so the history is never rewritten.
+model WorkOrder {
+  id             String       @id @default(uuid())
+  orgId          String
+  org            Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  siteId         String
+  site           SolarSite    @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  panelId        String?
+  panel          SolarPanel?  @relation(fields: [panelId], references: [id], onDelete: SetNull)
+  inspectionId   String?
+  inspection     Inspection?  @relation(fields: [inspectionId], references: [id], onDelete: SetNull)
+  title          String
+  description    String?
+  status         String       @default("OPEN")
+  priorityBand   String       @default("MEDIUM")
+  priorityScore  Float?
+  currency       String?
+  predictedClass String?
+  defectSeverity Float?
+  dueDate        DateTime?
+  assigneeId     String?
+  assignee       User?        @relation("WorkOrderAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  createdById    String
+  createdBy      User         @relation("WorkOrderCreator", fields: [createdById], references: [id], onDelete: Cascade)
+  costAmount     Float?
+  costCurrency   String?
+  partsUsed      String?
+  completedAt    DateTime?
+  verifiedAt     DateTime?
+  canceledAt     DateTime?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  events WorkOrderEvent[]
+  photos WorkOrderPhoto[]
+
+  @@index([orgId])
+  @@index([orgId, status])
+  @@index([orgId, assigneeId])
+  @@map("work_orders")
+}
+
+/// One line of the work order's history: who did what, when, and what changed.
+model WorkOrderEvent {
+  id           String    @id @default(uuid())
+  workOrderId  String
+  workOrder    WorkOrder @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+  orgId        String
+  org          Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  actorId      String
+  actor        User      @relation(fields: [actorId], references: [id], onDelete: Cascade)
+  kind         String
+  fromStatus   String?
+  toStatus     String?
+  message      String?
+  metadataJson String?
+  createdAt    DateTime  @default(now())
+
+  @@index([orgId])
+  @@index([workOrderId, createdAt])
+  @@map("work_order_events")
+}
+
+model WorkOrderPhoto {
+  id               String    @id @default(uuid())
+  workOrderId      String
+  workOrder        WorkOrder @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+  orgId            String
+  org              Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  uploadedById     String
+  uploadedBy       User      @relation(fields: [uploadedById], references: [id], onDelete: Cascade)
+  path             String
+  originalFilename String?
+  createdAt        DateTime  @default(now())
+
+  @@index([orgId])
+  @@map("work_order_photos")
 }
