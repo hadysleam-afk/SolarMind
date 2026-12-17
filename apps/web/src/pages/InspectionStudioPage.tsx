@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   Camera,
   Upload,
@@ -12,10 +13,15 @@ import {
   ChevronRight,
   ShieldAlert,
   ArrowRight,
+  FileText,
+  History,
+  User as UserIcon,
 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
-import { api } from '../api/client';
+import { useAuth } from '../context/AuthContext';
+import { api, InspectionHistoryItem } from '../api/client';
 import { DemoBadge } from '../components/common/DemoBadge';
+import { formatDateTime } from '../lib/format';
 
 const CLASS_COLORS: Record<string, string> = {
   Clean: '#10B981',
@@ -28,6 +34,8 @@ const CLASS_COLORS: Record<string, string> = {
 
 export const InspectionStudioPage: React.FC = () => {
   const { t, locale, isRtl } = useLanguage();
+  const { isDemo } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   // Form State
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -49,16 +57,68 @@ export const InspectionStudioPage: React.FC = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [result, setResult] = useState<any | null>(null);
+  const [resultOffline, setResultOffline] = useState(false);
+  const [prefillNote, setPrefillNote] = useState<string | null>(null);
+
+  // The signed-in user's own past readings, so the studio is not a dead end.
+  const [history, setHistory] = useState<InspectionHistoryItem[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyError, setHistoryError] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const loadHistory = useCallback(async () => {
+    setHistoryLoading(true);
+    setHistoryError(null);
+    try {
+      const data = await api.getInspections({ mine: !isDemo, limit: 5 });
+      setHistory(data.inspections);
+    } catch (err: any) {
+      setHistory([]);
+      setHistoryError(err?.message || 'Could not load your readings.');
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, [isDemo]);
+
+  useEffect(() => {
+    loadHistory();
+  }, [loadHistory]);
+
+  // Values handed over from another screen (Physics Lab, asset fleet, model lab).
+  useEffect(() => {
+    const v = searchParams.get('voltage');
+    const i = searchParams.get('current');
+    const g = searchParams.get('irradiance');
+    const amb = searchParams.get('ambient');
+    const model = searchParams.get('model');
+    const requestedPanel = searchParams.get('panelId');
+
+    if (v) setVoltage(v);
+    if (i) setCurrent(i);
+    if (g) setIrradiance(g);
+    if (amb) setAmbientTemp(amb);
+    if (model) setModelName(model);
+    if (requestedPanel) setPanelId(requestedPanel);
+
+    if (v || i || g || amb) {
+      setPrefillNote(t('prefilledFromPhysics'));
+    } else if (requestedPanel) {
+      setPrefillNote(t('prefilledFromAssets'));
+    }
+  }, [searchParams, t]);
 
   useEffect(() => {
     api.getPanels().then(data => {
       setPanels(data);
-      if (data.length > 0) {
+      const requestedPanel = searchParams.get('panelId');
+      if (requestedPanel && data.some((p: any) => p.id === requestedPanel)) {
+        setPanelId(requestedPanel);
+      } else if (data.length > 0) {
         setPanelId(data[0].id);
       }
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleFileSelect = (file: File) => {
@@ -105,8 +165,12 @@ export const InspectionStudioPage: React.FC = () => {
       if (irradiance) formData.append('irradiance', irradiance);
       if (ambientTemp) formData.append('ambientTemp', ambientTemp);
 
-      const res = await api.submitInspection(formData);
-      setResult(res);
+      const { data, offline } = await api.submitInspection(formData);
+      setResult(data);
+      setResultOffline(offline);
+      if (!offline) {
+        loadHistory();
+      }
     } catch (err: any) {
       setErrorMsg(err.message || 'Inspection analysis failed');
     } finally {
@@ -123,6 +187,25 @@ export const InspectionStudioPage: React.FC = () => {
         </h1>
         <p className="text-sm text-slate-400 mt-1 max-w-3xl">{t('studioSubtitle')}</p>
       </div>
+
+      {prefillNote && (
+        <div className="p-3 rounded-xl bg-solar-teal/10 border border-solar-teal/30 text-solar-teal text-[11px] flex items-center justify-between gap-3">
+          <span className="inline-flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span>{prefillNote}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setSearchParams(new URLSearchParams());
+              setPrefillNote(null);
+            }}
+            className="text-[11px] font-semibold text-slate-300 hover:text-white"
+          >
+            {t('clearFilter')}
+          </button>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
         {/* Left Form: Upload & Controls (7 cols) */}
@@ -155,7 +238,7 @@ export const InspectionStudioPage: React.FC = () => {
                       alt="Solar Panel Upload Preview"
                       className="max-h-64 w-auto object-contain mx-auto"
                     />
-                    <div className="absolute top-2 right-2">
+                    <div className="absolute top-2 end-2">
                       <span className="px-2 py-1 rounded bg-solar-navy-deep/80 text-[10px] text-white backdrop-blur">
                         Click to change image
                       </span>
@@ -235,7 +318,8 @@ export const InspectionStudioPage: React.FC = () => {
                     step="0.1"
                     value={voltage}
                     onChange={e => setVoltage(e.target.value)}
-                    className="w-full mt-1 bg-solar-navy-deep border border-solar-navy-border rounded-lg px-2.5 py-1.5 text-white focus:border-solar-teal text-xs font-mono"
+                    dir="ltr"
+                    className="w-full mt-1 bg-solar-navy-deep border border-solar-navy-border rounded-lg px-2.5 py-1.5 text-white focus:border-solar-teal text-xs font-mono text-left"
                   />
                 </div>
                 <div>
@@ -245,7 +329,8 @@ export const InspectionStudioPage: React.FC = () => {
                     step="0.1"
                     value={current}
                     onChange={e => setCurrent(e.target.value)}
-                    className="w-full mt-1 bg-solar-navy-deep border border-solar-navy-border rounded-lg px-2.5 py-1.5 text-white focus:border-solar-teal text-xs font-mono"
+                    dir="ltr"
+                    className="w-full mt-1 bg-solar-navy-deep border border-solar-navy-border rounded-lg px-2.5 py-1.5 text-white focus:border-solar-teal text-xs font-mono text-left"
                   />
                 </div>
                 <div>
@@ -255,7 +340,8 @@ export const InspectionStudioPage: React.FC = () => {
                     step="10"
                     value={irradiance}
                     onChange={e => setIrradiance(e.target.value)}
-                    className="w-full mt-1 bg-solar-navy-deep border border-solar-navy-border rounded-lg px-2.5 py-1.5 text-white focus:border-solar-teal text-xs font-mono"
+                    dir="ltr"
+                    className="w-full mt-1 bg-solar-navy-deep border border-solar-navy-border rounded-lg px-2.5 py-1.5 text-white focus:border-solar-teal text-xs font-mono text-left"
                   />
                 </div>
                 <div>
@@ -265,7 +351,8 @@ export const InspectionStudioPage: React.FC = () => {
                     step="0.5"
                     value={ambientTemp}
                     onChange={e => setAmbientTemp(e.target.value)}
-                    className="w-full mt-1 bg-solar-navy-deep border border-solar-navy-border rounded-lg px-2.5 py-1.5 text-white focus:border-solar-teal text-xs font-mono"
+                    dir="ltr"
+                    className="w-full mt-1 bg-solar-navy-deep border border-solar-navy-border rounded-lg px-2.5 py-1.5 text-white focus:border-solar-teal text-xs font-mono text-left"
                   />
                 </div>
               </div>
@@ -349,6 +436,36 @@ export const InspectionStudioPage: React.FC = () => {
                 </p>
               </div>
 
+              {resultOffline && (
+                <div className="p-3 rounded-xl bg-solar-amber/10 border border-solar-amber/30 text-solar-amber text-[11px] flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{t('offlineResultNote')}</span>
+                </div>
+              )}
+
+              {/* Chained navigation: the result is the start of the flow, not the end */}
+              <div className="flex flex-wrap items-center gap-2">
+                {!resultOffline && result.inspection?.id && (
+                  <Link
+                    to={`/reports/${result.inspection.id}`}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-solar-teal hover:bg-solar-teal-hover text-white text-[11px] font-bold shadow-glow"
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    <span>{t('openFullReport')}</span>
+                    <ArrowRight className={`w-3 h-3 ${isRtl ? 'rotate-180' : ''}`} />
+                  </Link>
+                )}
+                <Link
+                  to={`/physics?voltage=${voltage || 0}&current=${current || 0}&irradiance=${
+                    irradiance || 0
+                  }&ambient=${ambientTemp || 0}`}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-solar-navy-light text-slate-200 hover:text-white border border-solar-navy-border text-[11px] font-semibold"
+                >
+                  <Calculator className="w-3.5 h-3.5 text-cyan-400" />
+                  <span>{t('sendToPhysicsLab')}</span>
+                </Link>
+              </div>
+
               {/* Probability Breakdown for 6 Classes */}
               <div className="space-y-2.5">
                 <h4 className="text-xs font-semibold text-slate-300 uppercase tracking-wide">
@@ -423,6 +540,87 @@ export const InspectionStudioPage: React.FC = () => {
             </div>
           )}
         </div>
+      </div>
+
+      {/* Persisted history for the signed-in user */}
+      <div className="glass-panel rounded-2xl p-6 border border-solar-navy-border space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h3 className="font-bold text-white text-base flex items-center gap-2">
+            <History className="w-4 h-4 text-solar-teal" />
+            <span>{t('recentReadings')}</span>
+          </h3>
+          <Link to="/reports" className="text-xs font-semibold text-solar-teal hover:underline inline-flex items-center gap-1">
+            <span>{t('backToReports')}</span>
+            <ArrowRight className={`w-3.5 h-3.5 ${isRtl ? 'rotate-180' : ''}`} />
+          </Link>
+        </div>
+
+        {historyLoading && (
+          <div className="flex items-center gap-2 text-xs text-slate-400 py-4">
+            <RefreshCw className="w-3.5 h-3.5 animate-spin text-solar-teal" />
+            <span>{t('loading')}</span>
+          </div>
+        )}
+
+        {!historyLoading && historyError && (
+          <div className="flex items-center justify-between gap-3 text-xs text-rose-300 py-2">
+            <span className="inline-flex items-center gap-2">
+              <AlertCircle className="w-3.5 h-3.5" />
+              {historyError}
+            </span>
+            <button onClick={loadHistory} className="font-semibold underline">
+              {t('retry')}
+            </button>
+          </div>
+        )}
+
+        {!historyLoading && !historyError && history.length === 0 && (
+          <p className="text-xs text-slate-400 py-2">{t('noReadingsYet')}</p>
+        )}
+
+        {!historyLoading && !historyError && history.length > 0 && (
+          <div className="divide-y divide-solar-navy-border/40">
+            {history.map(item => (
+              <Link
+                key={item.id}
+                to={`/reports/${item.id}`}
+                className="flex flex-wrap items-center justify-between gap-2 py-2.5 px-1 hover:bg-solar-navy-light/40 rounded-lg transition-colors"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="font-mono text-xs font-bold text-white" dir="ltr">
+                    {item.panel?.panelCode || '—'}
+                  </span>
+                  <span className="text-[11px] text-slate-400 truncate">
+                    {item.panel?.site?.name || '—'}
+                  </span>
+                  {item.prediction && (
+                    <span
+                      className="text-[11px] font-semibold px-2 py-0.5 rounded-full"
+                      style={{
+                        backgroundColor: `${CLASS_COLORS[item.prediction.predictedClass] || '#1AAE9F'}20`,
+                        color: CLASS_COLORS[item.prediction.predictedClass] || '#1AAE9F',
+                      }}
+                    >
+                      {item.prediction.predictedClass}
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-3 text-[11px] text-slate-400">
+                  {item.user?.name && (
+                    <span className="inline-flex items-center gap-1">
+                      <UserIcon className="w-3 h-3" />
+                      {item.user.name}
+                    </span>
+                  )}
+                  <span className="font-mono" dir="ltr">
+                    {formatDateTime(item.inspectionDate)}
+                  </span>
+                  <ArrowRight className={`w-3.5 h-3.5 text-solar-teal ${isRtl ? 'rotate-180' : ''}`} />
+                </div>
+              </Link>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
