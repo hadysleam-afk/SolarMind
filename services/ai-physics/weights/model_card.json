@@ -1,7 +1,7 @@
 {
- "version": "solarmind-mobilenetv3-small-v1",
- "name": "SolarMind MobileNetV3-Small (6-class panel surface classifier)",
- "architecture": "MobileNetV3-Small, ImageNet pre-trained, fully fine-tuned on the six classes; exported to ONNX opset 17",
+ "version": "solarmind-mobilenetv3-small-v2",
+ "name": "SolarMind MobileNetV3-Small v2 (6-class panel surface classifier)",
+ "architecture": "MobileNetV3-Small, ImageNet pre-trained, fine-tuned on a deduplicated multi-source corpus; exported to ONNX opset 17",
  "framework": "PyTorch 2.5.1 CPU (training) -> ONNX (serving via onnxruntime)",
  "input_size": 224,
  "classes": [
@@ -13,149 +13,138 @@
   "Physical-Damage"
  ],
  "parameters": "1.52M",
- "onnx_file": "solarmind_mobilenetv3_small_v1.onnx",
+ "onnx_file": "solarmind_mobilenetv3_small_v2.onnx",
  "onnx_bytes": 6105646,
- "trained_at": "2026-12-17T16:20:02Z",
- "dataset": "Solar Panel Fault Dataset, 6 classes (Clean, Bird-Drop, Dusty, Snow-Covered, Electrical-Damage, Physical-Damage)",
- "dataset_url": "https://www.kaggle.com/datasets/ucimachinelearning/solar-panel-fault-dataset",
- "license": "CC0 1.0 Public Domain (as declared by the dataset uploader)",
- "license_note": "The CC0 declaration comes from the Kaggle uploader (UCI Machine Learning mirror). The same images are also published under an 'Unknown' licence by the original uploader, and the dataset description says the images were scraped from the internet, so the CC0 grant is the uploader's, not the photographers'. Commercial use is permitted by that declaration, but a product sold to a real customer should be retrained on imagery the customer owns or licenses.",
+ "trained_at": "2026-12-17T16:00:00Z",
+ "dataset": "3 public sources, deduplicated: 6,021 candidate images collapse to 2,744 unique images",
+ "sources": [
+  {
+   "name": "Solar Panel Fault Dataset (Kaggle, UCI Machine Learning mirror)",
+   "url": "https://www.kaggle.com/datasets/ucimachinelearning/solar-panel-fault-dataset",
+   "license": "CC0 1.0 Public Domain (declared by the uploader)",
+   "images_in_corpus": 1578,
+   "note": "Same images are also published under an 'Unknown' licence by the original uploader (pythonafroz) and were scraped from the internet, so the CC0 grant is the uploader's, not the photographers'."
+  },
+  {
+   "name": "Solar Panel Fault Detection Dataset - Hassan (Kaggle)",
+   "url": "https://www.kaggle.com/datasets/muhammadhassan82/solar-panel-fault-detection-dataset-hassan",
+   "license": "Apache 2.0",
+   "images_in_corpus": 151,
+   "note": "885 images; 79.8% of them are near-duplicates of the UCI source, so only 151 unique images were added."
+  },
+  {
+   "name": "Solar panel defect dataset (Roboflow Universe export)",
+   "url": "https://www.kaggle.com/datasets/uzairahmad1434/solar-panel-defect",
+   "license": "CC BY 4.0 (declared in the Roboflow dataset metadata)",
+   "images_in_corpus": 1015,
+   "note": "1,368 images with bounding boxes over 7 classes; mapped to the six classes by image-level rule, 39 ambiguous images dropped. Only 18.2% overlapped the UCI source, which makes it the independent test source."
+  }
+ ],
+ "license": "Mixed, all commercially usable as declared: CC0 1.0, Apache 2.0, CC BY 4.0",
+ "license_note": "Every source declares a licence that permits commercial use, but all three are collections of images gathered from the web. The CC0/Apache/CC BY grants are the uploaders', not the photographers'. A model sold to a paying customer should be retrained on that customer's own imagery; treat this model as a strong starting point, not as cleared training data for a commercial guarantee.",
+ "dedupe": {
+  "method": "MD5 for identical bytes plus dHash (64-bit, Hamming distance <= 4) union-find across all sources; clusters whose members carried conflicting labels and no 70% majority were dropped",
+  "candidates": 6021,
+  "clusters": 2751,
+  "unique_images_kept": 2744,
+  "clusters_with_label_conflict": 26,
+  "images_dropped_ambiguous": 22,
+  "per_source_kept": {
+   "uci": 1578,
+   "roboflow_uzai": 1015,
+   "hassan": 151
+  }
+ },
  "splits": {
-  "train": 2671,
-  "val": 568,
-  "test": 568,
+  "train": 1926,
+  "val": 409,
+  "test": 409,
   "seed": 42,
   "stratified": true,
-  "note": "The test split was held out and never used for training or checkpoint selection."
+  "note": "Split by image after deduplication, so no duplicate of a test image sits in training."
  },
  "training": {
-  "epochs": 14,
+  "epochs": 10,
   "batch_size": 16,
   "optimizer": "AdamW",
   "lr": 0.0005,
-  "weight_decay": 0.01,
+  "weight_decay": 0.02,
   "schedule": "cosine annealing",
   "label_smoothing": 0.05,
   "class_weights": "inverse class frequency",
-  "augmentation": "RandomResizedCrop(224, scale 0.65-1.0), horizontal flip, colour jitter",
+  "augmentation": "RandomResizedCrop(224, scale 0.55-1.0), horizontal flip, RandAugment(2 ops, magnitude 9), colour jitter, random erasing p=0.25",
   "hardware": "1 vCPU, no GPU (CPU training)"
  },
  "metrics": {
   "val": {
-   "accuracy": 0.9982,
-   "macro_f1": 0.9986,
-   "samples": 568,
-   "per_class": {
-    "Clean": {
-     "precision": 1.0,
-     "recall": 1.0,
-     "f1": 1.0,
-     "support": 115
-    },
-    "Bird-Drop": {
-     "precision": 1.0,
-     "recall": 0.9919,
-     "f1": 0.996,
-     "support": 124
-    },
-    "Dusty": {
-     "precision": 0.9912,
-     "recall": 1.0,
-     "f1": 0.9956,
-     "support": 113
-    },
-    "Snow-Covered": {
-     "precision": 1.0,
-     "recall": 1.0,
-     "f1": 1.0,
-     "support": 73
-    },
-    "Electrical-Damage": {
-     "precision": 1.0,
-     "recall": 1.0,
-     "f1": 1.0,
-     "support": 61
-    },
-    "Physical-Damage": {
-     "precision": 1.0,
-     "recall": 1.0,
-     "f1": 1.0,
-     "support": 82
-    }
-   }
+   "accuracy": 0.9535,
+   "macro_f1": 0.9519,
+   "samples": 409
   },
   "test": {
-   "accuracy": 1.0,
-   "macro_f1": 1.0,
-   "samples": 568,
+   "accuracy": 0.9413,
+   "macro_f1": 0.9363,
+   "samples": 409,
    "per_class": {
     "Clean": {
-     "precision": 1.0,
-     "recall": 1.0,
-     "f1": 1.0,
-     "support": 115
+     "precision": 0.9868,
+     "recall": 0.9259,
+     "f1": 0.9554,
+     "support": 81
     },
     "Bird-Drop": {
-     "precision": 1.0,
-     "recall": 1.0,
-     "f1": 1.0,
-     "support": 124
+     "precision": 0.8596,
+     "recall": 0.9074,
+     "f1": 0.8829,
+     "support": 54
     },
     "Dusty": {
-     "precision": 1.0,
-     "recall": 1.0,
-     "f1": 1.0,
-     "support": 113
+     "precision": 0.9315,
+     "recall": 0.9189,
+     "f1": 0.9252,
+     "support": 74
     },
     "Snow-Covered": {
-     "precision": 1.0,
+     "precision": 0.8776,
      "recall": 1.0,
-     "f1": 1.0,
-     "support": 73
+     "f1": 0.9348,
+     "support": 43
     },
     "Electrical-Damage": {
-     "precision": 1.0,
+     "precision": 0.9048,
      "recall": 1.0,
-     "f1": 1.0,
-     "support": 61
+     "f1": 0.95,
+     "support": 38
     },
     "Physical-Damage": {
      "precision": 1.0,
-     "recall": 1.0,
-     "f1": 1.0,
-     "support": 82
+     "recall": 0.9412,
+     "f1": 0.9697,
+     "support": 119
     }
    },
    "confusion_matrix": [
     [
-     115,
-     0,
-     0,
-     0,
-     0,
-     0
-    ],
-    [
-     0,
-     124,
-     0,
-     0,
+     75,
+     1,
+     3,
+     2,
      0,
      0
     ],
     [
      0,
-     0,
-     113,
-     0,
-     0,
+     49,
+     1,
+     2,
+     2,
      0
     ],
     [
+     1,
+     5,
+     68,
      0,
-     0,
-     0,
-     73,
      0,
      0
     ],
@@ -163,8 +152,8 @@
      0,
      0,
      0,
+     43,
      0,
-     61,
      0
     ],
     [
@@ -172,27 +161,124 @@
      0,
      0,
      0,
+     38,
+     0
+    ],
+    [
      0,
-     82
+     2,
+     1,
+     2,
+     2,
+     112
     ]
    ]
   },
-  "onnx_runtime_test_accuracy": 0.9965,
-  "onnx_torch_agreement": "566/568",
-  "onnx_latency_ms_per_image_cpu": 4.9
+  "onnx_runtime_test_accuracy": 0.9389,
+  "onnx_torch_agreement": "404/409",
+  "onnx_latency_ms_per_image_cpu": 7.1,
+  "cross_dataset": {
+   "description": "Train on the UCI + Hassan sources only (1,578 images), test on the entire Roboflow source (1,015 images) that the model never saw in any form.",
+   "accuracy": 0.7567,
+   "macro_f1": 0.729,
+   "samples": 1015,
+   "per_class": {
+    "Clean": {
+     "precision": 0.8686,
+     "recall": 0.8561,
+     "f1": 0.8623,
+     "support": 139
+    },
+    "Bird-Drop": {
+     "precision": 0.5093,
+     "recall": 0.8088,
+     "f1": 0.625,
+     "support": 68
+    },
+    "Dusty": {
+     "precision": 0.7436,
+     "recall": 0.8365,
+     "f1": 0.7873,
+     "support": 104
+    },
+    "Snow-Covered": {
+     "precision": 0.38,
+     "recall": 0.9828,
+     "f1": 0.5481,
+     "support": 58
+    },
+    "Electrical-Damage": {
+     "precision": 0.6387,
+     "recall": 0.95,
+     "f1": 0.7638,
+     "support": 80
+    },
+    "Physical-Damage": {
+     "precision": 0.974,
+     "recall": 0.6608,
+     "f1": 0.7874,
+     "support": 566
+    }
+   },
+   "confusion_matrix": [
+    [
+     119,
+     2,
+     12,
+     4,
+     0,
+     2
+    ],
+    [
+     0,
+     55,
+     8,
+     0,
+     0,
+     5
+    ],
+    [
+     4,
+     4,
+     87,
+     0,
+     8,
+     1
+    ],
+    [
+     0,
+     0,
+     0,
+     57,
+     0,
+     1
+    ],
+    [
+     1,
+     2,
+     0,
+     0,
+     76,
+     1
+    ],
+    [
+     13,
+     45,
+     10,
+     89,
+     35,
+     374
+    ]
+   ]
+  }
  },
- "near_duplicate_audit": {
-  "test_images": 568,
-  "near_duplicates_of_train_dhash_le_4": 432,
-  "test_accuracy_excluding_near_dups": 1.0,
-  "n_excluding": 136
- },
- "evaluation_note": "All figures are measured by this training run on the held-out test split; nothing is copied from published papers. The near_duplicate_audit field reports how many test images are within dHash distance 4 of a training image, because the source dataset was scraped from the web and near-duplicates inflate accuracy; the accuracy excluding those images is reported beside it.",
+ "evaluation_note": "In-domain numbers are measured on 409 held-out images after duplicate removal. The cross-dataset number is the realistic field estimate: the same architecture trained without any image from the test source scores 75.67%, and its weakest point is Physical-Damage recall (66%) plus Snow-Covered precision (38%). A perfect score on a duplicate-saturated test split (v1) was an artefact and is not reported as a capability.",
+ "field_expectation": "About 76% accuracy on imagery from a new source; retrain on the target site's own photos to go higher.",
  "external_benchmarks": [
   {
    "name": "Fine-Tuned ResNet-50",
    "reported_val_accuracy": 91.38,
-   "source": "Published Kaggle exploration notebook on the same six-class dataset",
+   "source": "Published Kaggle notebook on the same six-class dataset",
    "note": "Not measured on this deployment; no weights shipped."
   },
   {

@@ -47,7 +47,7 @@ CLASS_DESCRIPTIONS: Dict[str, str] = {
     "Physical-Damage": "Mechanical fracture, glass breakage, cell crack, microcracking, or delamination.",
 }
 
-MODEL_FILE = "solarmind_mobilenetv3_small_v1.onnx"
+MODEL_FILE = "solarmind_mobilenetv3_small_v2.onnx"
 CARD_FILE = "model_card.json"
 
 # weights/ sits at the service root, next to app/.

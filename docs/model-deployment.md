@@ -6,7 +6,7 @@ What changed, and what each service needs for the real model to be live.
 
 | Path | What it is |
 |:---|:---|
-| `services/ai-physics/weights/solarmind_mobilenetv3_small_v1.onnx` | The trained model (~10 MB) |
+| `services/ai-physics/weights/solarmind_mobilenetv3_small_v2.onnx` | The trained model (~10 MB) |
 | `services/ai-physics/weights/model_card.json` | Classes, dataset, licence, splits and the measured metrics |
 | `services/ai-physics/app/classifier.py` | onnxruntime inference, model version, honest fallback |
 | `services/ai-physics/app/main.py` | `/health`, `/models` and `/model-card` now report the real model |
@@ -32,7 +32,7 @@ What changed, and what each service needs for the real model to be live.
 ```bash
 curl https://solarmind-ai-sq9n.onrender.com/health
 # expect: "model_available": true, "inference_runtime": "onnxruntime",
-#         "model_version": "solarmind-mobilenetv3-small-v1",
+#         "model_version": "solarmind-mobilenetv3-small-v2",
 #         "measured_test_accuracy": <number from the model card>
 
 curl -F "file=@panel.jpg" https://solarmind-ai-sq9n.onrender.com/predict

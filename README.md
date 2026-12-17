@@ -158,7 +158,7 @@ The classifier is a trained MobileNetV3-Small exported to ONNX and served throug
 `onnxruntime`, so the service runs inside a 512 MB free-tier container without
 PyTorch. The weights and their model card live in `services/ai-physics/weights/`:
 
-- `solarmind_mobilenetv3_small_v1.onnx` — the trained model (~10 MB)
+- `solarmind_mobilenetv3_small_v2.onnx` — the trained model (~10 MB)
 - `model_card.json` — classes, dataset, licence, split sizes and the measured
   validation/test metrics the API reports
 
@@ -174,14 +174,22 @@ cd services/ai-physics
 # 1. Download the dataset (CC0, 6 classes) from
 #    https://www.kaggle.com/datasets/ucimachinelearning/solar-panel-fault-dataset
 #    and unzip it so the class folders sit under one directory.
-python training/train.py --data /path/to/Solar_Panel_Fault_Dataset --out run --epochs 14
-# 2. Measure on the held-out test split, export ONNX and rewrite the model card
-python training/eval_export.py --run run --out weights
+# 1. Hash every source image, then build a deduplicated corpus across sources
+python training/compute_hashes.py --source uci=/path/to/Solar_Panel_Fault_Dataset \
+    --source roboflow=/path/to/roboflow_export --source hassan=/path/to/Faulty_solar_panel
+python training/build_corpus.py --out corpus.json
+# 2. Train (in-domain) and measure on the held-out split
+python training/train.py --corpus corpus.json --out run --epochs 10
+# 3. Export ONNX and rewrite the model card with the measured metrics
+python training/export_onnx.py --run run --corpus corpus.json --out weights
 ```
 
-`training/train.py` writes `splits.json` (stratified 70/15/15, seed 42) and only
-selects checkpoints on the validation split; `training/eval_export.py` reports the
-test numbers and a near-duplicate audit before writing `model_card.json`.
+`training/build_corpus.py` merges the sources and removes duplicates (MD5 plus
+dHash distance 4), `training/train.py` writes a stratified 70/15/15 split and only
+selects checkpoints on validation, and `training/export_onnx.py` exports the model
+and writes `model_card.json` with the held-out numbers. `--mode cross` in
+`training/train.py` trains without one source and tests on it, which is the honest
+field estimate.
 
 ### 4. Web client
 

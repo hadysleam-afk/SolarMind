@@ -272,7 +272,7 @@ export const SettingsDocPage: React.FC = () => {
               The trained classifier is a single ONNX file plus its model card. Both live in the weights directory:
             </p>
             <div className="p-3 rounded-xl bg-solar-navy-deep border border-solar-navy-border font-mono text-[11px] text-solar-teal space-y-1">
-              <p>services/ai-physics/weights/solarmind_mobilenetv3_small_v1.onnx</p>
+              <p>services/ai-physics/weights/solarmind_mobilenetv3_small_v2.onnx</p>
               <p>services/ai-physics/weights/model_card.json</p>
             </div>
             <p className="text-[11px] text-slate-400 leading-relaxed">
