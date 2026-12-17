@@ -27,6 +27,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { api, OverviewData } from '../api/client';
 import { MetricCard } from '../components/common/MetricCard';
 import { DemoBadge } from '../components/common/DemoBadge';
+import { formatDate } from '../lib/format';
 
 const CLASS_COLORS: Record<string, string> = {
   Clean: '#10B981',
@@ -229,7 +230,7 @@ export const DashboardPage: React.FC = () => {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-xs text-left">
+          <table className="w-full text-xs text-start">
             <thead className="text-[11px] uppercase tracking-wider text-slate-400 bg-solar-navy-deep/60 border-b border-solar-navy-border">
               <tr>
                 <th className="px-4 py-3">Module Code</th>
@@ -238,10 +239,24 @@ export const DashboardPage: React.FC = () => {
                 <th className="px-4 py-3">Confidence</th>
                 <th className="px-4 py-3">Review Status</th>
                 <th className="px-4 py-3">Date</th>
-                <th className="px-4 py-3 text-right">Actions</th>
+                <th className="px-4 py-3 text-end">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-solar-navy-border/40">
+              {data.recentInspections.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="px-4 py-10 text-center text-slate-400">
+                    <p className="text-sm font-semibold text-white">{t('emptyReportsTitle')}</p>
+                    <p className="text-xs mt-1 max-w-md mx-auto">{t('emptyReportsBody')}</p>
+                    <Link
+                      to="/studio"
+                      className="inline-flex items-center gap-1.5 mt-3 px-3 py-1.5 rounded-lg bg-solar-teal text-white text-[11px] font-bold"
+                    >
+                      <span>{t('newInspection')}</span>
+                    </Link>
+                  </td>
+                </tr>
+              )}
               {data.recentInspections.map(ins => (
                 <tr key={ins.id} className="hover:bg-solar-navy-light/40 transition-colors">
                   <td className="px-4 py-3.5 font-bold font-mono text-white">{ins.panelCode}</td>
@@ -274,9 +289,9 @@ export const DashboardPage: React.FC = () => {
                     </span>
                   </td>
                   <td className="px-4 py-3.5 text-slate-400">
-                    {new Date(ins.inspectionDate).toLocaleDateString()}
+                    {formatDate(ins.inspectionDate)}
                   </td>
-                  <td className="px-4 py-3.5 text-right">
+                  <td className="px-4 py-3.5 text-end">
                     <Link
                       to={`/reports/${ins.id}`}
                       className="text-solar-teal hover:underline font-semibold"
