@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Cpu,
   BarChart2,
@@ -9,6 +10,8 @@ import {
   AlertTriangle,
   Info,
   Layers,
+  ArrowRight,
+  Camera,
 } from 'lucide-react';
 import {
   BarChart,
@@ -24,7 +27,7 @@ import { api, ModelBenchmark } from '../api/client';
 import { DemoBadge } from '../components/common/DemoBadge';
 
 export const ModelLabPage: React.FC = () => {
-  const { t } = useLanguage();
+  const { t, isRtl } = useLanguage();
   const [models, setModels] = useState<ModelBenchmark[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedModel, setSelectedModel] = useState<ModelBenchmark | null>(null);
@@ -157,7 +160,7 @@ export const ModelLabPage: React.FC = () => {
                   <h4 className="font-bold text-white text-base leading-snug">{m.name}</h4>
                   <p className="text-[11px] font-mono text-solar-teal mt-0.5">{m.architecture}</p>
                 </div>
-                <div className="text-right">
+                <div className="text-end">
                   <span className="text-lg font-extrabold text-white font-mono">
                     {m.reportedValAccuracy}%
                   </span>
@@ -200,6 +203,15 @@ export const ModelLabPage: React.FC = () => {
                   {m.weightsPresent ? 'Real Weights Loaded' : 'Mock Demo Provider'}
                 </span>
               </div>
+
+              <Link
+                to={`/studio?model=${m.key}`}
+                className="mt-3 inline-flex items-center gap-1.5 text-[11px] font-bold text-solar-teal hover:underline"
+              >
+                <Camera className="w-3.5 h-3.5" />
+                <span>{t('runWithModel')}</span>
+                <ArrowRight className={`w-3 h-3 ${isRtl ? 'rotate-180' : ''}`} />
+              </Link>
             </div>
           );
         })}
