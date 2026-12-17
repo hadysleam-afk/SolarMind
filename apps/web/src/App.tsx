@@ -16,6 +16,8 @@ import { InspectionReportsPage } from './pages/InspectionReportsPage';
 import { InspectionReportsListPage } from './pages/InspectionReportsListPage';
 import { SettingsDocPage } from './pages/SettingsDocPage';
 import { TeamPage } from './pages/TeamPage';
+import { CleaningDecisionPage } from './pages/CleaningDecisionPage';
+import { PrioritiesPage } from './pages/PrioritiesPage';
 
 export const App: React.FC = () => {
   return (
@@ -30,6 +32,22 @@ export const App: React.FC = () => {
               <Route path="/physics" element={<PhysicsLabPage />} />
               <Route path="/settings" element={<SettingsDocPage />} />
               {/* Account data: the API answers 401 without a token, so the app asks for a sign-in. */}
+              <Route
+                path="/cleaning"
+                element={
+                  <RequireSession>
+                    <CleaningDecisionPage />
+                  </RequireSession>
+                }
+              />
+              <Route
+                path="/priorities"
+                element={
+                  <RequireSession>
+                    <PrioritiesPage />
+                  </RequireSession>
+                }
+              />
               <Route
                 path="/team"
                 element={

@@ -16,6 +16,8 @@ import {
   X,
   User as UserIcon,
   Users,
+  Droplets,
+  ListOrdered,
   Sparkles,
 } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
@@ -46,6 +48,8 @@ export const Navbar: React.FC = () => {
     { to: '/assets', label: t('navAssets'), icon: Layers },
     { to: '/analytics', label: t('navAnalytics'), icon: LineChart },
     { to: '/reports', label: t('navReports'), icon: FileText },
+    { to: '/cleaning', label: t('navCleaning'), icon: Droplets },
+    { to: '/priorities', label: t('navPriorities'), icon: ListOrdered },
     { to: '/team', label: t('navTeam'), icon: Users },
     { to: '/settings', label: t('navSettings'), icon: Settings },
   ];
@@ -77,7 +81,7 @@ export const Navbar: React.FC = () => {
           </Link>
 
           {/* Desktop Navigation */}
-          <nav className="hidden lg:flex items-center gap-0.5 xl:gap-1">
+          <nav className="hidden lg:flex items-center gap-0.5 xl:gap-1 overflow-x-auto">
             {navLinks.map(link => {
               const Icon = link.icon;
               const isActive =
