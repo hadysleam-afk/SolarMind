@@ -1,14 +1,15 @@
 import { Router, Response, NextFunction } from 'express';
 import { prisma } from '../lib/prisma';
-import { optionalAuthenticate, AuthRequest } from '../middleware/auth';
+import { authenticate, AuthRequest } from '../middleware/auth';
+import { notFound, inspectionScope } from '../lib/authorization';
 
 const router = Router();
 
 // GET /api/v1/reports/inspection/:id
-router.get('/inspection/:id', optionalAuthenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
+router.get('/inspection/:id', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    const inspection = await prisma.inspection.findUnique({
-      where: { id: req.params.id },
+    const inspection = await prisma.inspection.findFirst({
+      where: { id: req.params.id, ...inspectionScope(req.user!.id) },
       include: {
         panel: {
           include: { site: true },
@@ -25,7 +26,7 @@ router.get('/inspection/:id', optionalAuthenticate, async (req: AuthRequest, res
     });
 
     if (!inspection) {
-      return res.status(404).json({ success: false, error: 'Inspection record not found' });
+      return notFound(res, 'Inspection record');
     }
 
     const measurement = inspection.measurements[0] || null;

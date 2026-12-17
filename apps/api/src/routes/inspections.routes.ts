@@ -3,7 +3,8 @@ import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
 import { prisma } from '../lib/prisma';
-import { authenticate, optionalAuthenticate, AuthRequest } from '../middleware/auth';
+import { authenticate, AuthRequest } from '../middleware/auth';
+import { notFound, inspectionScope, panelScope } from '../lib/authorization';
 import { aiService } from '../services/aiService';
 
 const router = Router();
@@ -12,6 +13,14 @@ const UPLOAD_DIR = process.env.UPLOAD_DIR || './uploads';
 if (!fs.existsSync(UPLOAD_DIR)) {
   fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 }
+
+const IMAGE_CONTENT_TYPES: Record<string, string> = {
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.bmp': 'image/bmp',
+};
 
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
@@ -41,7 +50,9 @@ const upload = multer({
 // Uploads image, triggers AI inference, performs physical calculations if sensor values provided, persists record
 router.post(
   '/',
-  optionalAuthenticate,
+  // Authentication runs before the upload, so an unauthenticated request never reaches
+  // disk and no file has to be cleaned up.
+  authenticate,
   upload.single('image'),
   async (req: AuthRequest, res: Response, next: NextFunction) => {
     try {
@@ -57,21 +68,16 @@ router.post(
         return res.status(400).json({ success: false, error: 'Target panelId is required' });
       }
 
-      const panel = await prisma.solarPanel.findUnique({
-        where: { id: panelId },
+      // The record belongs to the caller, and only to a panel the caller owns.
+      const userId = req.user!.id;
+      const panel = await prisma.solarPanel.findFirst({
+        where: { id: panelId, ...panelScope(userId) },
         include: { site: true },
       });
 
       if (!panel) {
         fs.unlinkSync(req.file.path);
-        return res.status(404).json({ success: false, error: 'Specified panel does not exist' });
-      }
-
-      // Default demo user if not authenticated
-      let userId = req.user?.id;
-      if (!userId) {
-        const firstUser = await prisma.user.findFirst();
-        userId = firstUser ? firstUser.id : 'anonymous-engineer';
+        return notFound(res, 'Solar panel');
       }
 
       // 1. Run inference via AI service client
@@ -177,25 +183,19 @@ router.post(
   }
 );
 
-// GET /api/v1/inspections
-router.get('/', optionalAuthenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
+// GET /api/v1/inspections - the caller's own inspection history
+router.get('/', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const { panelId, predictedClass, status, limit = '20', page = '1', mine } = req.query;
+    const userId = req.user!.id;
 
     const take = Math.min(100, Math.max(1, parseInt(String(limit), 10)));
     const skip = (Math.max(1, parseInt(String(page), 10)) - 1) * take;
 
-    const whereClause: any = {};
-    // `mine=true` scopes the history to the authenticated user's own readings.
-    if (String(mine) === 'true') {
-      if (!req.user?.id) {
-        return res.status(401).json({
-          success: false,
-          error: 'Authentication is required to list your own inspection history',
-        });
-      }
-      whereClause.userId = req.user.id;
-    }
+    // Everything the caller may see, and `mine=true` narrows it to the readings they recorded.
+    const whereClause: any =
+      String(mine) === 'true' ? { userId } : { ...inspectionScope(userId) };
+
     if (panelId) whereClause.panelId = String(panelId);
     if (status) whereClause.status = String(status);
     if (predictedClass) {
@@ -258,10 +258,10 @@ router.get('/', optionalAuthenticate, async (req: AuthRequest, res: Response, ne
 });
 
 // GET /api/v1/inspections/:id
-router.get('/:id', optionalAuthenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
+router.get('/:id', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    const inspection = await prisma.inspection.findUnique({
-      where: { id: req.params.id },
+    const inspection = await prisma.inspection.findFirst({
+      where: { id: req.params.id, ...inspectionScope(req.user!.id) },
       include: {
         panel: {
           include: { site: true },
@@ -277,7 +277,7 @@ router.get('/:id', optionalAuthenticate, async (req: AuthRequest, res: Response,
     });
 
     if (!inspection) {
-      return res.status(404).json({ success: false, error: 'Inspection record not found' });
+      return notFound(res, 'Inspection record');
     }
 
     return res.json({
@@ -292,6 +292,36 @@ router.get('/:id', optionalAuthenticate, async (req: AuthRequest, res: Response,
           : null,
       },
     });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// GET /api/v1/inspections/:id/image - the stored photo, for its owner only
+router.get('/:id/image', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const inspection = await prisma.inspection.findFirst({
+      where: { id: req.params.id, ...inspectionScope(req.user!.id) },
+      select: { imagePath: true },
+    });
+
+    if (!inspection) {
+      return notFound(res, 'Inspection record');
+    }
+
+    // basename() keeps a stored path from ever escaping the upload directory.
+    const filename = path.basename(inspection.imagePath);
+    const filePath = path.resolve(UPLOAD_DIR, filename);
+
+    if (!fs.existsSync(filePath)) {
+      return notFound(res, 'Inspection image');
+    }
+
+    const contentType = IMAGE_CONTENT_TYPES[path.extname(filename).toLowerCase()] || 'application/octet-stream';
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('Content-Disposition', `inline; filename="${filename.replace(/[^A-Za-z0-9._-]/g, '_')}"`);
+    return res.sendFile(filePath);
   } catch (err) {
     next(err);
   }

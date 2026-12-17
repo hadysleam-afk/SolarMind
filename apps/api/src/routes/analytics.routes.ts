@@ -1,22 +1,27 @@
 import { Router, Response, NextFunction } from 'express';
 import { prisma } from '../lib/prisma';
-import { optionalAuthenticate, AuthRequest } from '../middleware/auth';
+import { authenticate, AuthRequest } from '../middleware/auth';
+import { inspectionScope, measurementScope, panelScope, siteScope } from '../lib/authorization';
 import { aiService } from '../services/aiService';
 
 const router = Router();
 
-// GET /api/v1/analytics/overview
-router.get('/overview', optionalAuthenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
+// GET /api/v1/analytics/overview - aggregated metrics for the caller's own fleet
+router.get('/overview', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
+    const userId = req.user!.id;
+
     const [panelCount, siteCount, inspectionCount, predictions, recentInspections, measurements] =
       await Promise.all([
-        prisma.solarPanel.count(),
-        prisma.solarSite.count(),
-        prisma.inspection.count(),
+        prisma.solarPanel.count({ where: panelScope(userId) }),
+        prisma.solarSite.count({ where: siteScope(userId) }),
+        prisma.inspection.count({ where: inspectionScope(userId) }),
         prisma.prediction.findMany({
+          where: { inspection: inspectionScope(userId) },
           select: { predictedClass: true, isMock: true },
         }),
         prisma.inspection.findMany({
+          where: inspectionScope(userId),
           take: 5,
           orderBy: { inspectionDate: 'desc' },
           include: {
@@ -25,6 +30,7 @@ router.get('/overview', optionalAuthenticate, async (req: AuthRequest, res: Resp
           },
         }),
         prisma.measurement.findMany({
+          where: measurementScope(userId),
           take: 100,
           orderBy: { measuredAt: 'desc' },
           select: { electricalPower: true, efficiencyPercent: true, isSimulated: true },
@@ -95,12 +101,12 @@ router.get('/overview', optionalAuthenticate, async (req: AuthRequest, res: Resp
   }
 });
 
-// GET /api/v1/analytics/time-series
-router.get('/time-series', optionalAuthenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
+// GET /api/v1/analytics/time-series - telemetry from the caller's own panels
+router.get('/time-series', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const { panelId, limit = '50' } = req.query;
 
-    const whereClause: any = {};
+    const whereClause: any = { ...measurementScope(req.user!.id) };
     if (panelId) whereClause.panelId = String(panelId);
 
     const take = Math.min(200, Math.max(10, parseInt(String(limit), 10)));

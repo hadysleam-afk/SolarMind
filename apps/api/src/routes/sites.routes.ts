@@ -1,7 +1,8 @@
 import { Router, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
-import { authenticate, optionalAuthenticate, AuthRequest } from '../middleware/auth';
+import { authenticate, AuthRequest } from '../middleware/auth';
+import { notFound, siteScope } from '../lib/authorization';
 
 const router = Router();
 
@@ -15,10 +16,11 @@ const createSiteSchema = z.object({
   notes: z.string().optional(),
 });
 
-// GET /api/v1/sites
-router.get('/', optionalAuthenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
+// GET /api/v1/sites - the caller's own sites only
+router.get('/', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const sites = await prisma.solarSite.findMany({
+      where: siteScope(req.user!.id),
       include: {
         _count: {
           select: { panels: true },
@@ -40,10 +42,10 @@ router.get('/', optionalAuthenticate, async (req: AuthRequest, res: Response, ne
 });
 
 // GET /api/v1/sites/:id
-router.get('/:id', optionalAuthenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
+router.get('/:id', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    const site = await prisma.solarSite.findUnique({
-      where: { id: req.params.id },
+    const site = await prisma.solarSite.findFirst({
+      where: { id: req.params.id, ...siteScope(req.user!.id) },
       include: {
         panels: {
           orderBy: { panelCode: 'asc' },
@@ -57,7 +59,7 @@ router.get('/:id', optionalAuthenticate, async (req: AuthRequest, res: Response,
     });
 
     if (!site) {
-      return res.status(404).json({ success: false, error: 'Solar site not found' });
+      return notFound(res, 'Solar site');
     }
 
     return res.json({ success: true, data: site });
@@ -94,8 +96,17 @@ router.put('/:id', authenticate, async (req: AuthRequest, res: Response, next: N
   try {
     const data = createSiteSchema.partial().parse(req.body);
 
+    const owned = await prisma.solarSite.findFirst({
+      where: { id: req.params.id, ...siteScope(req.user!.id) },
+      select: { id: true },
+    });
+
+    if (!owned) {
+      return notFound(res, 'Solar site');
+    }
+
     const site = await prisma.solarSite.update({
-      where: { id: req.params.id },
+      where: { id: owned.id },
       data,
     });
 
@@ -112,9 +123,16 @@ router.put('/:id', authenticate, async (req: AuthRequest, res: Response, next: N
 // DELETE /api/v1/sites/:id
 router.delete('/:id', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    await prisma.solarSite.delete({
-      where: { id: req.params.id },
+    const owned = await prisma.solarSite.findFirst({
+      where: { id: req.params.id, ...siteScope(req.user!.id) },
+      select: { id: true },
     });
+
+    if (!owned) {
+      return notFound(res, 'Solar site');
+    }
+
+    await prisma.solarSite.delete({ where: { id: owned.id } });
 
     return res.json({
       success: true,
