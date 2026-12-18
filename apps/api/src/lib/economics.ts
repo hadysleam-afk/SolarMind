@@ -123,9 +123,12 @@ export const estimateSoilingLoss = (samples: ReadingSample[], recentCount = 5): 
     recentRatio,
     droppedReadings,
     windowDays,
-    basis: `Compared the last ${recent.length} of ${usable.length} measured readings with this module's best observed performance ratio over ${windowDays} days.`,
+    basis: `Compared the last ${recent.length} of ${usable.length} measured ${plural(usable.length, 'reading')} with this module's best observed performance ratio over ${windowDays} ${plural(windowDays, 'day')}.`,
   };
 };
+
+/** "1 day", "2 days": a count that reads as English rather than as a template. */
+const plural = (count: number, word: string) => (count === 1 ? word : `${word}s`);
 
 export interface CleaningEconomicsInput {
   /** Site capacity in kW, from the site record. */
