@@ -3,14 +3,18 @@ import { prisma } from '../lib/prisma';
 import { authenticate } from '../middleware/auth';
 import { requireOrg, requireOrgRole, OrgRequest } from '../middleware/org';
 import { notFound, inspectionScope } from '../lib/authorization';
+import { renderInspectionReportPdf } from '../lib/pdf/inspectionReport';
 
 const router = Router();
 
-// GET /api/v1/reports/inspection/:id
-router.get('/inspection/:id', authenticate, requireOrg, async (req: OrgRequest, res: Response, next: NextFunction) => {
+/**
+ * One inspection report, assembled once. The JSON endpoint and the PDF endpoint both
+ * read from here, so the paper and the screen always show the same numbers.
+ */
+export const loadInspectionReport = async (orgId: string, inspectionId: string): Promise<any | null> => {
   try {
     const inspection = await prisma.inspection.findFirst({
-      where: { id: req.params.id, ...inspectionScope(req.org!.id) },
+      where: { id: inspectionId, ...inspectionScope(orgId) },
       include: {
         panel: {
           include: { site: true },
@@ -27,7 +31,7 @@ router.get('/inspection/:id', authenticate, requireOrg, async (req: OrgRequest, 
     });
 
     if (!inspection) {
-      return notFound(res, 'Inspection record');
+      return null;
     }
 
     const measurement = inspection.measurements[0] || null;
@@ -112,7 +116,36 @@ router.get('/inspection/:id', authenticate, requireOrg, async (req: OrgRequest, 
         'IMPORTANT LEGAL & ENGINEERING NOTICE: SolarMind AI image predictions and physical computations are provided as automated decision-support indicators. They do not constitute a certified electrical engineering diagnostic or warranty claim authorization. High-voltage photovoltaic systems require physical validation by certified solar technicians.',
     };
 
+    return report;
+  } catch {
+    return null;
+  }
+};
+
+// GET /api/v1/reports/inspection/:id
+router.get('/inspection/:id', authenticate, requireOrg, async (req: OrgRequest, res: Response, next: NextFunction) => {
+  try {
+    const report = await loadInspectionReport(req.org!.id, req.params.id);
+    if (!report) return notFound(res, 'Inspection record');
     return res.json({ success: true, data: report });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// GET /api/v1/reports/inspection/:id/pdf?lang=ar|en
+router.get('/inspection/:id/pdf', authenticate, requireOrg, async (req: OrgRequest, res: Response, next: NextFunction) => {
+  try {
+    const lang = req.query.lang === 'ar' ? 'ar' : 'en';
+    const report = await loadInspectionReport(req.org!.id, req.params.id);
+    if (!report) return notFound(res, 'Inspection record');
+
+    const pdf = await renderInspectionReportPdf({ ...report, organization: { name: req.org!.name } }, lang);
+
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="${report.reportId}-${lang}.pdf"`);
+    res.setHeader('Content-Length', String(pdf.byteLength));
+    return res.end(Buffer.from(pdf));
   } catch (err) {
     next(err);
   }
