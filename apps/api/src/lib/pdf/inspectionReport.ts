@@ -397,20 +397,18 @@ const kvRow = async (ctx: DrawContext, pairs: [string, string][]) => {
 
   for (let column = 0; column < pairs.length; column++) {
     const [label, value] = pairs[column];
-    const x = ctx.lang === 'ar' ? PAGE.width - MARGIN - column * colWidth : MARGIN + column * colWidth;
-    await drawLine(ctx, label, { x, y, size: 8.5, color: COLORS.muted });
-
-    // The second column is anchored to the far margin, so a long value grows inwards
-    // instead of running off the paper.
-    const valueX = column === 0 ? x : ctx.lang === 'ar' ? MARGIN : PAGE.width - MARGIN;
-    const valueAlign = column === 0 ? undefined : ctx.lang === 'ar' ? 'left' : 'right';
+    // Each column keeps its label directly above its own value, anchored to the same
+    // margin, so a value can never be read against the other column's label.
+    const anchorX = column === 0 ? edgeOf(ctx) : ctx.lang === 'ar' ? MARGIN : PAGE.width - MARGIN;
+    const align = column === 0 ? undefined : ctx.lang === 'ar' ? 'left' : 'right';
+    await drawLine(ctx, label, { x: anchorX, y, size: 8.5, color: COLORS.muted, align });
     await drawFitted(ctx, value, {
-      x: valueX,
+      x: anchorX,
       y: y - (ctx.lang === 'ar' ? 15 : 12),
       size: 10.5,
       maxWidth: colWidth - 10,
       bold: true,
-      align: valueAlign,
+      align,
     });
   }
 
@@ -594,10 +592,15 @@ export const renderInspectionReportPdf = async (
     bold: true,
   });
   await drawLine(ctx, L.modelVersion, { x: lang === 'ar' ? rightX : leftX, y: boxTop - 58, size: 8, color: COLORS.muted });
-  await drawLine(ctx, report.aiInspection.modelName, {
-    x: lang === 'ar' ? rightX : leftX,
+  // The model name can be long; it is fitted to the space before the runtime label so the
+  // two never print on top of each other.
+  const modelX = lang === 'ar' ? rightX : leftX;
+  const modelRoom = Math.abs(confX - modelX) - 12;
+  await drawFitted(ctx, report.aiInspection.modelName, {
+    x: modelX,
     y: boxTop - 69,
     size: 8,
+    maxWidth: modelRoom,
     color: COLORS.ink,
   });
   await drawLine(ctx, report.aiInspection.isMockMode ? L.mock : L.real, {
