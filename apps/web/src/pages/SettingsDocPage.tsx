@@ -27,6 +27,28 @@ export const SettingsDocPage: React.FC = () => {
   const [signingIn, setSigningIn] = useState(false);
   const [signInError, setSignInError] = useState<string | null>(null);
 
+  /**
+   * What the classifier is actually doing, not just whether the Python service answered.
+   * A live model reports its version; a service that is up without weights, or one that
+   * never answered, is the only case that is really running the demo fallback.
+   */
+  const aiDetails = healthData?.aiMicroservice?.details;
+  const modelLive = Boolean(healthData?.aiMicroservice?.online && aiDetails?.model_available);
+  const modelVersion = String(aiDetails?.model_version || '');
+  const versionTail = modelVersion.split('-').pop() || '';
+  const modelTag = versionTail ? (/^v\d/i.test(versionTail) ? versionTail : `v${versionTail}`) : 'model';
+  const aiStatus = {
+    online: modelLive,
+    // The free instance sleeps and takes about a minute to wake, and the health check
+    // gives up after two seconds. "No answer" therefore is not the same thing as "demo":
+    // the demo label belongs only to a service that answered without a loaded model.
+    label: modelLive
+      ? `ONLINE · ONNX ${modelTag}`
+      : healthData?.aiMicroservice?.online
+      ? 'DEMO_MOCK_FALLBACK'
+      : 'UNREACHABLE · WAKING',
+  };
+
   const checkHealth = async () => {
     setChecking(true);
     try {
@@ -120,12 +142,12 @@ export const SettingsDocPage: React.FC = () => {
                 </div>
                 <span
                   className={`px-2.5 py-1 rounded-full font-semibold font-mono ${
-                    healthData?.aiMicroservice?.online
+                    aiStatus.online
                       ? 'bg-emerald-500/20 text-emerald-300'
                       : 'bg-solar-amber/20 text-solar-amber'
                   }`}
                 >
-                  {healthData?.aiMicroservice?.online ? 'ONLINE' : 'DEMO_MOCK_FALLBACK'}
+                  {aiStatus.label}
                 </span>
               </div>
 
