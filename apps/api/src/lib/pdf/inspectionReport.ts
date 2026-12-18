@@ -595,7 +595,9 @@ export const renderInspectionReportPdf = async (
   // The model name can be long; it is fitted to the space before the runtime label so the
   // two never print on top of each other.
   const modelX = lang === 'ar' ? rightX : leftX;
-  const modelRoom = Math.abs(confX - modelX) - 12;
+  // Arabic glyphs (final yeh, for one) paint a little past their advance width, so the
+  // Arabic line keeps a wider gutter than the Latin one.
+  const modelRoom = Math.abs(confX - modelX) - (lang === 'ar' ? 52 : 16);
   await drawFitted(ctx, report.aiInspection.modelName, {
     x: modelX,
     y: boxTop - 69,
