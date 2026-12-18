@@ -15,7 +15,7 @@ import {
   fill,
   setFillingRgbColor,
 } from 'pdf-lib';
-import { shapeText, wrapText, fontUnit } from './arabic';
+import { shapeLine, wrapText, fontUnit } from './arabic';
 
 /**
  * The inspection report as a real PDF file.
@@ -128,7 +128,9 @@ interface DrawContext {
 
 const pathOps = (d: string) => {
   const ops: any[] = [];
-  const tokens = d.match(/[MLQCZmlqcz]|-?\d*\.?\d+/g) || [];
+  // HarfBuzz writes absolute commands and plain decimals, but relative commands and
+  // exponent notation are cheap to accept and keep the parser from mangling a glyph.
+  const tokens = d.match(/[MLQCZmlqcz]|-?\d*\.?\d+(?:[eE][-+]?\d+)?/g) || [];
   let i = 0;
   let cmd: string | null = null;
   let cur = [0, 0];
@@ -137,23 +139,30 @@ const pathOps = (d: string) => {
 
   while (i < tokens.length) {
     if (/[MLQCZmlqcz]/.test(tokens[i])) cmd = tokens[i++];
+    if (!cmd) {
+      i++;
+      continue;
+    }
+    const rel = cmd === cmd.toLowerCase() && cmd !== 'z';
+    const dx = rel ? cur[0] : 0;
+    const dy = rel ? cur[1] : 0;
     if (cmd === 'M' || cmd === 'm') {
-      const x = num();
-      const y = num();
+      const x = num() + dx;
+      const y = num() + dy;
       cur = [x, y];
       start = [x, y];
       ops.push(moveTo(x, y));
-      cmd = cmd === 'm' ? 'l' : 'L';
+      cmd = rel ? 'l' : 'L';
     } else if (cmd === 'L' || cmd === 'l') {
-      const x = num();
-      const y = num();
+      const x = num() + dx;
+      const y = num() + dy;
       cur = [x, y];
       ops.push(lineTo(x, y));
     } else if (cmd === 'Q' || cmd === 'q') {
-      const x1 = num();
-      const y1 = num();
-      const x = num();
-      const y = num();
+      const x1 = num() + dx;
+      const y1 = num() + dy;
+      const x = num() + dx;
+      const y = num() + dy;
       ops.push(
         appendBezierCurve(
           cur[0] + (2 / 3) * (x1 - cur[0]),
@@ -166,12 +175,12 @@ const pathOps = (d: string) => {
       );
       cur = [x, y];
     } else if (cmd === 'C' || cmd === 'c') {
-      const x1 = num();
-      const y1 = num();
-      const x2 = num();
-      const y2 = num();
-      const x = num();
-      const y = num();
+      const x1 = num() + dx;
+      const y1 = num() + dy;
+      const x2 = num() + dx;
+      const y2 = num() + dy;
+      const x = num() + dx;
+      const y = num() + dy;
       ops.push(appendBezierCurve(x1, y1, x2, y2, x, y));
       cur = [x, y];
     } else if (cmd === 'Z' || cmd === 'z') {
@@ -187,33 +196,39 @@ const pathOps = (d: string) => {
 
 const isArabicText = (text: string) => /[\u0600-\u06FF]/.test(text);
 
-/** Draw one line of shaped Arabic, walking the pen right to left. */
+/**
+ * Draw one line of shaped text. HarfBuzz returns glyphs in visual order with the outlines
+ * already pointing the same way as the page, so the pen walks right and the outlines are
+ * scaled as they are. A right-to-left line is simply placed so its first run ends at the
+ * right margin, and its runs are laid out from the left edge inwards.
+ */
 const drawArabicLine = async (
   ctx: DrawContext,
   text: string,
   opts: { x: number; y: number; size: number; color?: any; align?: 'left' | 'right' }
 ) => {
   const { x, y, size, color = COLORS.ink, align = 'right' } = opts;
-  const shaped = await shapeText(text);
+  const shaped = await shapeLine(text);
   const unit = fontUnit();
   const s = size / unit;
   const width = (shaped.width / unit) * size;
-  let pen = align === 'right' ? x : x + width;
+  const ordered = shaped.rtl ? [...shaped.runs].reverse() : shaped.runs;
+  let pen = align === 'right' ? x - width : x;
 
-  for (const glyph of shaped.glyphs) {
-    if (glyph.path) {
-      pen -= glyph.advance * s;
-      ctx.page.pushOperators(
-        pushGraphicsState(),
-        translate(pen + glyph.xOffset * s, y - glyph.yOffset * s),
-        scaleOp(s, -s),
-        setFillingRgbColor(color.red, color.green, color.blue),
-        ...pathOps(glyph.path),
-        fill(),
-        popGraphicsState()
-      );
-    } else {
-      pen -= glyph.advance * s;
+  for (const run of ordered) {
+    for (const glyph of run.glyphs) {
+      if (glyph.path) {
+        ctx.page.pushOperators(
+          pushGraphicsState(),
+          translate(pen + glyph.xOffset * s, y + glyph.yOffset * s),
+          scaleOp(s, s),
+          setFillingRgbColor(color.red, color.green, color.blue),
+          ...pathOps(glyph.path),
+          fill(),
+          popGraphicsState()
+        );
+      }
+      pen += glyph.advance * s;
     }
   }
   return width;
@@ -371,7 +386,11 @@ export const renderInspectionReportPdf = async (
   y -= gap(16);
   await drawLine(ctx, L.subtitle, { x: edgeX, y, size: 10, color: COLORS.muted });
   y -= 14;
-  await drawLine(ctx, `${L.reportId}: ${report.reportId}   ·   ${L.generated}: ${fmtDate(report.generatedAt, lang)}`, {
+  // Two lines rather than one: a line that mixes Arabic with a Latin id puts the two
+  // scripts side by side, and each reads better on its own.
+  await drawLine(ctx, `${L.reportId}: ${report.reportId}`, { x: edgeX, y, size: 9, color: COLORS.muted });
+  y -= 12;
+  await drawLine(ctx, `${L.generated}: ${fmtDate(report.generatedAt, lang)}`, {
     x: edgeX,
     y,
     size: 9,
