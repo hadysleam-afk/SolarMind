@@ -61,6 +61,8 @@ export interface SoilingEstimate {
   baselineRatio: number | null;
   recentRatio: number | null;
   windowDays: number | null;
+  /** Readings thrown away as physically impossible, so the screen can say so. */
+  droppedReadings: number;
   basis: string;
 }
 
@@ -72,10 +74,23 @@ export interface SoilingEstimate {
  * is carrying now. No external constant and no clean reference module is needed, and
  * the answer says how many readings it is based on.
  */
+/**
+ * A reading whose measured power is far above what the module can deliver at the
+ * measured irradiance is a sensor or data-entry error, not a cleaner module. One
+ * impossible reading would otherwise become the "best" baseline and inflate every
+ * soiling figure after it, so it is dropped and counted instead.
+ */
+export const MAX_PLAUSIBLE_PERFORMANCE_RATIO = 1.2;
+
 export const estimateSoilingLoss = (samples: ReadingSample[], recentCount = 5): SoilingEstimate => {
-  const usable = samples
-    .filter(s => Number.isFinite(s.performanceRatio) && s.performanceRatio > 0)
-    .sort((a, b) => a.measuredAt.getTime() - b.measuredAt.getTime());
+  const plausible = samples.filter(
+    s =>
+      Number.isFinite(s.performanceRatio) &&
+      s.performanceRatio > 0 &&
+      s.performanceRatio <= MAX_PLAUSIBLE_PERFORMANCE_RATIO
+  );
+  const droppedReadings = samples.length - plausible.length;
+  const usable = plausible.sort((a, b) => a.measuredAt.getTime() - b.measuredAt.getTime());
 
   if (usable.length < 2) {
     return {
@@ -84,6 +99,7 @@ export const estimateSoilingLoss = (samples: ReadingSample[], recentCount = 5): 
       baselineRatio: null,
       recentRatio: null,
       windowDays: null,
+      droppedReadings,
       basis:
         'Not enough readings yet: at least two measured readings on this module are needed to compare its current state with its own best state.',
     };
@@ -105,6 +121,7 @@ export const estimateSoilingLoss = (samples: ReadingSample[], recentCount = 5): 
     readings: usable.length,
     baselineRatio,
     recentRatio,
+    droppedReadings,
     windowDays,
     basis: `Compared the last ${recent.length} of ${usable.length} measured readings with this module's best observed performance ratio over ${windowDays} days.`,
   };

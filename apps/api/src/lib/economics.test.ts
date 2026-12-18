@@ -150,6 +150,30 @@ describe('cleaning decision', () => {
   });
 });
 
+describe('readings that cannot be true', () => {
+  const at = (days: number, ratio: number) => ({
+    measuredAt: new Date(Date.UTC(2026, 0, 1 + days)),
+    performanceRatio: ratio,
+  });
+
+  it('drops a reading above what the module can produce instead of using it as the baseline', () => {
+    // The 1.29 reading is a sensor or entry error (129% of expected power).
+    const result = estimateSoilingLoss([at(0, 0.98), at(1, 0.95), at(2, 0.93), at(3, 1.29)]);
+    expect(result.droppedReadings).toBe(1);
+    expect(result.readings).toBe(3);
+    // best plausible 0.98, recent window holds all three: (0.98 + 0.95 + 0.93) / 3 = 0.9533
+    // 1 − 0.9533 / 0.98 = 0.0272
+    close(result.lossFraction, 0.0272);
+  });
+
+  it('says there is not enough data when every reading is impossible', () => {
+    const result = estimateSoilingLoss([at(0, 1.35), at(1, 1.4)]);
+    expect(result.lossFraction).toBeNull();
+    expect(result.droppedReadings).toBe(2);
+    expect(result.basis).toContain('Not enough readings');
+  });
+});
+
 describe('fault ranking', () => {
   const item = (id: string, predictedClass: string, ratedPowerWatts: number, daysAgo: number) => ({
     inspectionId: id,
