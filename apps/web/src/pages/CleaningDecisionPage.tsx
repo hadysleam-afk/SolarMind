@@ -190,7 +190,9 @@ export const CleaningDecisionPage: React.FC = () => {
             </p>
             <p className="text-[11px] text-slate-500 mt-1">
               {decision?.recommendation === 'WAIT' && decision.daysUntilNextCleaning !== null
-                ? `${t('cleaningInDays')} ${decision.daysUntilNextCleaning} ${t('cleaningDays')}`
+                ? `${t('cleaningInDays')} ${decision.daysUntilNextCleaning} ${
+                    decision.daysUntilNextCleaning === 1 ? t('cleaningDay') : t('cleaningDays')
+                  }`
                 : ''}
             </p>
           </div>
