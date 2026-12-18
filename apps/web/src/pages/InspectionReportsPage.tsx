@@ -133,6 +133,14 @@ export const InspectionReportsPage: React.FC = () => {
           <div className="flex items-center gap-2">
             <DemoBadge type={report.aiInspection.isMockMode ? 'demo' : 'verified'} />
             <button
+              onClick={() => openPdf('en')}
+              disabled={pdfBusy !== null}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-solar-navy-light border border-solar-teal/40 hover:border-solar-teal text-solar-teal text-xs font-bold transition-all disabled:opacity-60"
+            >
+              <FileText className="w-4 h-4" />
+              <span>{pdfBusy === 'en' ? 'Building PDF…' : 'PDF (EN)'}</span>
+            </button>
+            <button
               onClick={handlePrint}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-solar-teal hover:bg-solar-teal-hover text-white text-xs font-bold shadow-glow transition-all"
             >
@@ -141,6 +149,12 @@ export const InspectionReportsPage: React.FC = () => {
             </button>
           </div>
         </div>
+
+        {pdfError && (
+          <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-[11px]">
+            {pdfError}
+          </div>
+        )}
 
         {offline && (
           <div className="p-3 rounded-xl bg-solar-amber/10 border border-solar-amber/30 text-solar-amber text-[11px] flex items-start gap-2">

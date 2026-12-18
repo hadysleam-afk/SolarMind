@@ -361,13 +361,14 @@ export const renderInspectionReportPdf = async (
   pdf.setSubject(`${report.site.name} — ${report.panel.panelCode}`);
 
   const edgeX = lang === 'ar' ? PAGE.width - MARGIN : MARGIN;
+  const gap = (n: number) => (lang === 'ar' ? Math.round(n * 1.4) : n);
   let y = PAGE.height - MARGIN;
 
   // ---- header
   await drawLine(ctx, report.organization?.name || 'SolarMind', { x: edgeX, y, size: 10, color: COLORS.accent, bold: true });
-  y -= 26;
+  y -= gap(26);
   await drawLine(ctx, L.title, { x: edgeX, y, size: 22, bold: true });
-  y -= 16;
+  y -= gap(16);
   await drawLine(ctx, L.subtitle, { x: edgeX, y, size: 10, color: COLORS.muted });
   y -= 14;
   await drawLine(ctx, `${L.reportId}: ${report.reportId}   ·   ${L.generated}: ${fmtDate(report.generatedAt, lang)}`, {
@@ -378,34 +379,35 @@ export const renderInspectionReportPdf = async (
   });
   y -= 8;
   page.drawLine({ start: { x: MARGIN, y }, end: { x: PAGE.width - MARGIN, y }, thickness: 1.2, color: COLORS.accent });
-  y -= 26;
+  y -= gap(26);
 
   // ---- asset
   y = await sectionTitle(ctx, L.asset, y);
   await kv(ctx, L.site, report.site.name, y, 0);
   await kv(ctx, L.location, report.site.location, y, 1);
-  y -= 30;
+  y -= gap(30);
   await kv(ctx, L.capacity, `${fmtNumber(report.site.capacityKw)} kW`, y, 0);
   await kv(ctx, L.module, report.panel.panelCode, y, 1);
-  y -= 30;
+  y -= gap(30);
   await kv(ctx, L.manufacturer, report.panel.manufacturer, y, 0);
   await kv(ctx, L.model, report.panel.modelNumber, y, 1);
-  y -= 30;
+  y -= gap(30);
   await kv(ctx, L.ratedPower, `${fmtNumber(report.panel.ratedPowerWatts, 0)} W`, y, 0);
   await kv(ctx, L.area, `${fmtNumber(report.panel.surfaceAreaM2)} m²`, y, 1);
-  y -= 30;
+  y -= gap(30);
   await kv(ctx, L.inspected, fmtDate(report.inspectionDate, lang), y, 0);
   await kv(ctx, L.inspector, report.inspector, y, 1);
-  y -= 40;
+  y -= gap(40);
 
   // ---- classifier result
   y = await sectionTitle(ctx, L.result, y);
   const boxTop = y + 4;
+  const boxHeight = lang === 'ar' ? 96 : 74;
   page.drawRectangle({
     x: MARGIN,
-    y: boxTop - 74,
+    y: boxTop - boxHeight,
     width: CONTENT_WIDTH,
-    height: 74,
+    height: boxHeight,
     color: COLORS.panel,
     borderColor: COLORS.line,
     borderWidth: 0.6,
@@ -442,7 +444,7 @@ export const renderInspectionReportPdf = async (
     color: report.aiInspection.isMockMode ? COLORS.warn : COLORS.accent,
     bold: true,
   });
-  y = boxTop - 96;
+  y = boxTop - boxHeight - 22;
 
   // ---- probabilities
   y = await sectionTitle(ctx, L.probabilities, y);
@@ -474,7 +476,7 @@ export const renderInspectionReportPdf = async (
     y -= 30;
     await kv(ctx, L.irradiance, `${fmtNumber(t.irradianceWm2, 0)} W/m²`, y, 0);
     await kv(ctx, L.ambient, `${fmtNumber(t.ambientTempC, 1)} °C`, y, 1);
-    y -= 30;
+    y -= gap(30);
     await kv(ctx, L.power, `${fmtNumber(t.electricalPowerWatts, 0)} W`, y, 0);
     await kv(ctx, L.efficiency, `${fmtNumber(t.conversionEfficiencyPercent, 2)} %`, y, 1);
     y -= 34;
