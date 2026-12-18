@@ -52,6 +52,15 @@ export const InspectionStudioPage: React.FC = () => {
 
   // Available Panels
   const [panels, setPanels] = useState<any[]>([]);
+  /** Default sensor values for a module: its own rated points, not a made-up pair. */
+  const applyPanelDefaults = (panel: any) => {
+    if (!panel) return;
+    if (panel.ratedVmp) setVoltage(String(panel.ratedVmp));
+    if (panel.ratedImp) setCurrent(String(panel.ratedImp));
+    setIrradiance('1000');
+    setAmbientTemp('25');
+  };
+
 
   // Execution State
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -112,10 +121,14 @@ export const InspectionStudioPage: React.FC = () => {
     api.getPanels().then(data => {
       setPanels(data);
       const requestedPanel = searchParams.get('panelId');
-      if (requestedPanel && data.some((p: any) => p.id === requestedPanel)) {
-        setPanelId(requestedPanel);
-      } else if (data.length > 0) {
-        setPanelId(data[0].id);
+      const chosen = requestedPanel && data.some((p: any) => p.id === requestedPanel) ? requestedPanel : data[0]?.id;
+      if (chosen) {
+        setPanelId(chosen);
+        // Unless the values came from the physics lab, the sensor defaults follow the
+        // module: its rated Vmp and Imp at 1000 W/m² are what it can actually produce.
+        if (!searchParams.get('voltage') && !searchParams.get('current')) {
+          applyPanelDefaults(data.find((p: any) => p.id === chosen));
+        }
       }
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -286,7 +299,10 @@ export const InspectionStudioPage: React.FC = () => {
                 <label className="text-xs font-medium text-slate-300">Target Panel Asset</label>
                 <select
                   value={panelId}
-                  onChange={e => setPanelId(e.target.value)}
+                  onChange={e => {
+                    setPanelId(e.target.value);
+                    applyPanelDefaults(panels.find((p: any) => p.id === e.target.value));
+                  }}
                   className="w-full bg-solar-navy-card border border-solar-navy-border rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-solar-teal"
                 >
                   {panels.map(p => (

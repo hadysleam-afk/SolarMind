@@ -225,7 +225,11 @@ export const InspectionReportsPage: React.FC = () => {
             <div className="space-y-1 font-mono text-[11px]">
               <p><span className="text-slate-400 print:text-gray-600">Array Site:</span> <span className="font-bold text-white print:text-black">{report.site.name}</span></p>
               <p><span className="text-slate-400 print:text-gray-600">Location:</span> <span className="text-white print:text-black">{report.site.location}</span></p>
-              <p><span className="text-slate-400 print:text-gray-600">Site Capacity:</span> <span className="text-white print:text-black" dir="ltr">{(report.site.capacityKw / 1000).toFixed(1)} MW</span></p>
+              <p><span className="text-slate-400 print:text-gray-600">Site Capacity:</span> <span className="text-white print:text-black" dir="ltr">
+                {report.site.capacityKw >= 1000
+                  ? `${(report.site.capacityKw / 1000).toLocaleString(undefined, { maximumFractionDigits: 2 })} MW`
+                  : `${report.site.capacityKw.toLocaleString()} kW`}
+              </span></p>
               <p><span className="text-slate-400 print:text-gray-600">Lead Inspector:</span> <span className="text-white print:text-black">{report.inspector}</span></p>
             </div>
           </div>
@@ -259,7 +263,7 @@ export const InspectionReportsPage: React.FC = () => {
 
             <div className="p-4 rounded-xl bg-solar-navy-deep border border-solar-navy-border print:bg-gray-100 print:border-gray-300">
               <span className="text-[10px] text-slate-400 print:text-gray-600 uppercase font-semibold">Model Architecture</span>
-              <p className="text-sm font-bold text-white print:text-black mt-1 truncate">
+              <p className="text-sm font-bold text-white print:text-black mt-1 break-words">
                 {report.aiInspection.modelName}
               </p>
               <p className="text-[10px] text-solar-amber print:text-gray-600 mt-1 font-mono">
