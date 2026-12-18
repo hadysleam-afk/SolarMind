@@ -38,6 +38,17 @@ export const loadInspectionReport = async (orgId: string, inspectionId: string):
     const prediction = inspection.prediction;
     const probabilities = prediction ? JSON.parse(prediction.probabilitiesJson || '{}') : {};
 
+    // The same actions in Arabic, so an Arabic report is not half English.
+    const RECOMMENDATIONS_AR: Record<string, string> = {
+      Clean: 'اللوح يعمل بسطح نظيف. حافظ على الفحص البصري الدوري كل شهرين.',
+      'Bird-Drop': 'اتساخ عضوي موضعي. اعمل غسيل يدوي بفرشاة ناعمة لمنع إجهاد الخلية موضعيًا.',
+      Dusty: 'طبقة غبار منتظمة على السطح. يوصى بغسيل المصفوفة عند تجاوز الفقد الحد المقبول.',
+      'Snow-Covered': 'تراكم ثلج كثيف. راقب سقوط الثلج طبيعيًا أو استخدم ممسحة غير كاشطة لو الحرارة تحت الصفر.',
+      'Electrical-Damage': 'حرج: احتمال نقطة ساخنة أو تلف دايوود تجاوز أو عدم توافق في السلسلة. اعمل تصوير حراري وفحص منحنى التيار والجهد قبل إعادة التوصيل.',
+      'Physical-Damage': 'حرج: كسر في الزجاج أو انفصال طبقات. افصل اللوح واستبدله لمنع تسرب الرطوبة والتآكل ومخاطر الأرضي.',
+    };
+    const recommendationsAr: string[] = prediction ? [RECOMMENDATIONS_AR[prediction.predictedClass] || RECOMMENDATIONS_AR.Clean] : [];
+
     // Generate formal engineering recommendations based on class and physical metrics
     let recommendations: string[] = [];
     if (prediction) {
@@ -111,7 +122,9 @@ export const loadInspectionReport = async (orgId: string, inspectionId: string):
           }
         : null,
       recommendations,
+      recommendationsAr,
       notes: inspection.notes || 'No supplemental notes recorded by inspector.',
+      notesAr: inspection.notes || 'لا توجد ملاحظات إضافية مسجلة من الفاحص.',
       disclaimer:
         'IMPORTANT LEGAL & ENGINEERING NOTICE: SolarMind AI image predictions and physical computations are provided as automated decision-support indicators. They do not constitute a certified electrical engineering diagnostic or warranty claim authorization. High-voltage photovoltaic systems require physical validation by certified solar technicians.',
     };

@@ -291,7 +291,7 @@ const sectionTitle = async (ctx: DrawContext, text: string, y: number) => {
     thickness: 0.7,
     color: COLORS.line,
   });
-  return y - 22;
+  return y - (ctx.lang === 'ar' ? 26 : 22);
 };
 
 const kv = async (ctx: DrawContext, label: string, value: string, y: number, column: 0 | 1) => {
@@ -302,7 +302,7 @@ const kv = async (ctx: DrawContext, label: string, value: string, y: number, col
   // instead of running off the paper.
   const valueX = column === 0 ? x : ctx.lang === 'ar' ? MARGIN : PAGE.width - MARGIN;
   const valueAlign = column === 0 ? undefined : ctx.lang === 'ar' ? 'left' : 'right';
-  await drawLine(ctx, value, { x: valueX, y: y - 12, size: 10.5, bold: true, align: valueAlign });
+  await drawLine(ctx, value, { x: valueX, y: y - (ctx.lang === 'ar' ? 15 : 12), size: 10.5, bold: true, align: valueAlign });
   return y;
 };
 
@@ -324,7 +324,9 @@ export interface InspectionReportData {
   };
   physicalTelemetry: any | null;
   recommendations: string[];
+  recommendationsAr?: string[];
   notes: string;
+  notesAr?: string;
   disclaimer: string;
 }
 
@@ -485,7 +487,8 @@ export const renderInspectionReportPdf = async (
   const footerTop = MARGIN + 96;
   if (y > footerTop) {
     y = await sectionTitle(ctx, L.recommendations, y);
-    for (const line of report.recommendations) {
+    const recommendationLines = lang === 'ar' && report.recommendationsAr?.length ? report.recommendationsAr : report.recommendations;
+  for (const line of recommendationLines) {
       if (y < footerTop) break;
       const next = await drawParagraph(ctx, `• ${line}`, { x: edgeX, y, size: 9.5, maxWidth: CONTENT_WIDTH - 8 });
       y = next - 6;
@@ -495,7 +498,8 @@ export const renderInspectionReportPdf = async (
   if (report.notes && y > footerTop + 40) {
     y -= 6;
     y = await sectionTitle(ctx, L.notes, y);
-    y = await drawParagraph(ctx, report.notes, { x: edgeX, y, size: 9.5 });
+    const notes = lang === 'ar' && report.notesAr ? report.notesAr : report.notes;
+    y = await drawParagraph(ctx, notes, { x: edgeX, y, size: 9.5 });
   }
 
   // ---- footer
@@ -506,7 +510,7 @@ export const renderInspectionReportPdf = async (
     thickness: 0.6,
     color: COLORS.line,
   });
-  const disclaimerLines = await wrapForContext(ctx, report.disclaimer, 7.5, CONTENT_WIDTH);
+  const disclaimerLines = await wrapForContext(ctx, L.disclaimer, 7.5, CONTENT_WIDTH);
   let dy = footerY + 6;
   for (const line of disclaimerLines.slice(0, 4)) {
     await drawLine(ctx, line, { x: lang === 'ar' ? PAGE.width - MARGIN : MARGIN, y: dy, size: 7.5, color: COLORS.muted });

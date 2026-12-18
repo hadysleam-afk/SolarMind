@@ -21,6 +21,21 @@ import { DemoBadge } from '../components/common/DemoBadge';
 import { formatDateTime } from '../lib/format';
 
 export const InspectionReportsPage: React.FC = () => {
+  const [pdfBusy, setPdfBusy] = React.useState<string | null>(null);
+  const [pdfError, setPdfError] = React.useState<string | null>(null);
+
+  const openPdf = async (lang: 'ar' | 'en') => {
+    setPdfBusy(lang);
+    setPdfError(null);
+    try {
+      const url = await api.getInspectionReportPdfUrl(id || '', lang);
+      window.open(url, '_blank');
+    } catch (err) {
+      setPdfError(err instanceof Error ? err.message : 'Could not build the PDF.');
+    } finally {
+      setPdfBusy(null);
+    }
+  };
   const { id } = useParams<{ id: string }>();
   const { t, isRtl } = useLanguage();
   const [report, setReport] = useState<any | null>(null);

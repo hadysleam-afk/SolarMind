@@ -474,6 +474,19 @@ export const api = {
     return json.data;
   },
 
+  /** The inspection report as a PDF file, in the requested language. */
+  async getInspectionReportPdfUrl(inspectionId: string, lang: 'ar' | 'en'): Promise<string> {
+    const res = await fetch(`${API_BASE}/reports/inspection/${encodeURIComponent(inspectionId)}/pdf?lang=${lang}`, {
+      headers: authHeaders(),
+    });
+    if (!res.ok) {
+      const json = await res.json().catch(() => null);
+      throw new Error(json?.error || `Could not build the PDF (HTTP ${res.status})`);
+    }
+    const blob = await res.blob();
+    return URL.createObjectURL(blob);
+  },
+
   async getWorkOrders(query: { status?: string; assigneeId?: string; siteId?: string; overdue?: boolean; openOnly?: boolean } = {}): Promise<any> {
     const params = new URLSearchParams();
     if (query.status) params.set('status', query.status);
