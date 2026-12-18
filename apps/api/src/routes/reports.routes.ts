@@ -7,6 +7,35 @@ import { renderInspectionReportPdf } from '../lib/pdf/inspectionReport';
 
 const router = Router();
 
+/** The action each predicted class calls for, in both languages. */
+const RECOMMENDATIONS: Record<string, { en: string; ar: string }> = {
+  Clean: {
+    en: 'Module operating under clean surface conditions. Maintain standard bi-monthly visual survey schedule.',
+    ar: 'اللوح يعمل بسطح نظيف. حافظ على الفحص البصري الدوري كل شهرين.',
+  },
+  'Bird-Drop': {
+    en: 'Localized organic fouling detected. Schedule manual soft-brush washing to prevent localized hot-spot cell stress.',
+    ar: 'اتساخ عضوي موضعي. اعمل غسيل يدوي بفرشاة ناعمة لمنع إجهاد الخلية موضعيًا.',
+  },
+  Dusty: {
+    en: 'Uniform particulate soiling layer identified. Automated or manual array wash recommended when soiling losses exceed threshold.',
+    ar: 'طبقة غبار منتظمة على السطح. يوصى بغسيل المصفوفة عند تجاوز الفقد الحد المقبول.',
+  },
+  'Snow-Covered': {
+    en: 'Severe cryogenic snow accumulation. Monitor natural snow shed or use non-abrasive snow rake if ambient temperature remains below freezing.',
+    ar: 'تراكم ثلج كثيف. راقب سقوط الثلج طبيعيًا أو استخدم ممسحة غير كاشطة لو الحرارة تحت الصفر.',
+  },
+  'Electrical-Damage': {
+    en: 'CRITICAL: Potential internal hot-spot, bypass diode failure, or string mismatch detected. Perform on-site thermal imaging and string IV tracer audit before re-energizing.',
+    ar: 'حرج: احتمال نقطة ساخنة أو تلف دايوود تجاوز أو عدم توافق في السلسلة. اعمل تصوير حراري وفحص منحنى التيار والجهد قبل إعادة التوصيل.',
+  },
+  'Physical-Damage': {
+    en: 'CRITICAL: Mechanical glass fracture or delamination observed. Disconnect and replace module to prevent moisture ingress, corrosion, and ground fault safety hazards.',
+    ar: 'حرج: كسر في الزجاج أو انفصال طبقات. افصل اللوح واستبدله لمنع تسرب الرطوبة والتآكل ومخاطر الأرضي.',
+  },
+};
+
+
 /**
  * One inspection report, assembled once. The JSON endpoint and the PDF endpoint both
  * read from here, so the paper and the screen always show the same numbers.
@@ -38,41 +67,12 @@ export const loadInspectionReport = async (orgId: string, inspectionId: string):
     const prediction = inspection.prediction;
     const probabilities = prediction ? JSON.parse(prediction.probabilitiesJson || '{}') : {};
 
-    // The same actions in Arabic, so an Arabic report is not half English.
-    const RECOMMENDATIONS_AR: Record<string, string> = {
-      Clean: 'اللوح يعمل بسطح نظيف. حافظ على الفحص البصري الدوري كل شهرين.',
-      'Bird-Drop': 'اتساخ عضوي موضعي. اعمل غسيل يدوي بفرشاة ناعمة لمنع إجهاد الخلية موضعيًا.',
-      Dusty: 'طبقة غبار منتظمة على السطح. يوصى بغسيل المصفوفة عند تجاوز الفقد الحد المقبول.',
-      'Snow-Covered': 'تراكم ثلج كثيف. راقب سقوط الثلج طبيعيًا أو استخدم ممسحة غير كاشطة لو الحرارة تحت الصفر.',
-      'Electrical-Damage': 'حرج: احتمال نقطة ساخنة أو تلف دايوود تجاوز أو عدم توافق في السلسلة. اعمل تصوير حراري وفحص منحنى التيار والجهد قبل إعادة التوصيل.',
-      'Physical-Damage': 'حرج: كسر في الزجاج أو انفصال طبقات. افصل اللوح واستبدله لمنع تسرب الرطوبة والتآكل ومخاطر الأرضي.',
-    };
-    const recommendationsAr: string[] = prediction ? [RECOMMENDATIONS_AR[prediction.predictedClass] || RECOMMENDATIONS_AR.Clean] : [];
-
-    // Generate formal engineering recommendations based on class and physical metrics
-    let recommendations: string[] = [];
-    if (prediction) {
-      switch (prediction.predictedClass) {
-        case 'Clean':
-          recommendations.push('Module operating under clean surface conditions. Maintain standard bi-monthly visual survey schedule.');
-          break;
-        case 'Bird-Drop':
-          recommendations.push('Localized organic fouling detected. Schedule manual soft-brush washing to prevent localized hot-spot cell stress.');
-          break;
-        case 'Dusty':
-          recommendations.push('Uniform particulate soiling layer identified. Automated or manual array wash recommended when soiling losses exceed threshold.');
-          break;
-        case 'Snow-Covered':
-          recommendations.push('Severe cryogenic snow accumulation. Monitor natural snow shed or use non-abrasive snow rake if ambient temperature remains below freezing.');
-          break;
-        case 'Electrical-Damage':
-          recommendations.push('CRITICAL: Potential internal hot-spot, bypass diode failure, or string mismatch detected. Perform on-site thermal imaging and string IV tracer audit before re-energizing.');
-          break;
-        case 'Physical-Damage':
-          recommendations.push('CRITICAL: Mechanical glass fracture or delamination observed. Disconnect and replace module to prevent moisture ingress, corrosion, and ground fault safety hazards.');
-          break;
-      }
-    }
+    // One action per predicted class, written once in both languages. The English and the
+    // Arabic report are built from the same entry, so they cannot drift apart or fall out of
+    // step the way two hand-kept lists do.
+    const action = prediction ? RECOMMENDATIONS[prediction.predictedClass] : undefined;
+    const recommendations: string[] = action ? [action.en] : [];
+    const recommendationsAr: string[] = action ? [action.ar] : [];
 
     const report = {
       reportId: `REP-${inspection.id.slice(0, 8).toUpperCase()}`,
