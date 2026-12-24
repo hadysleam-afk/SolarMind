@@ -214,10 +214,11 @@ export const ModelLabPage: React.FC = () => {
               {crossDatasetFor(m) && (
                 <p className="mt-3 text-[10px] text-slate-300 leading-relaxed">
                   <span className="text-solar-teal font-semibold">Measured: </span>
-                  {m.measuredTestAccuracy ?? m.reportedValAccuracy}% held-out test
-                  {m.measuredTestSamples ? ` (${m.measuredTestSamples} images)` : ''}
+                  {Number(m.measuredTestAccuracy ?? m.reportedValAccuracy).toFixed(1)}% held-out test
+                  {m.measuredTestSamples ? ` (${m.measuredTestSamples.toLocaleString('en-US')} images)` : ''}
                   {' \u00b7 '}
-                  {crossDatasetFor(m)!.accuracy}% on {crossDatasetFor(m)!.samples ?? 'a source'}{' '}
+                  {crossDatasetFor(m)!.accuracy}% on{' '}
+                  {crossDatasetFor(m)!.samples ? crossDatasetFor(m)!.samples!.toLocaleString('en-US') : 'a source of'}{' '}
                   images from a source the model never saw in training
                 </p>
               )}
