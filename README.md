@@ -269,14 +269,15 @@ The platform is a portfolio demo, but it is built so one account cannot reach an
 
 ## Honest status
 
-- **Image classification runs in an explicit mock mode in this build.** The trained weights are not part of the repository, so the service returns a clearly labelled demonstration classification instead of pretending to infer from a model. The UI marks those results as demo data.
+- **The deployed classifier ships with trained weights.** `services/ai-physics/weights/solarmind_mobilenetv3_small_v2.onnx` (6.1 MB, MobileNetV3-Small, ONNX opset 17) is served through `onnxruntime`; `GET /health` reports whether it loaded, and `/predict` answers with `is_mock: true` and a stated reason when it did not.
+- **The numbers it reports are measured, not estimated.** On the deduplicated corpus (2,744 unique images, 70/15/15 split, seed 42) the model scores 94.1% accuracy on the 409-image held-out test split (macro F1 93.6%). Trained without the Roboflow source and tested on all 1,015 of its images, it scores 75.7% (macro F1 72.9%), which is the realistic field estimate; retraining on a site's own photos is how that goes higher. Per-class metrics are in `services/ai-physics/weights/model_card.json`.
+- **Published figures are labelled as published.** The Model Lab also lists third-party results from the original Kaggle study (ResNet-50 91.38%, soft-voting ensemble 90.23%, EfficientNet-B0 87.93%, SVM 71.84%, custom CNN 51.15%). They are context from another study on the same dataset, not measurements of this deployment.
 - **The physics is real.** Every efficiency, cell-temperature and derating value comes from the equations above, computed from the numbers that were actually submitted.
 - **Telemetry is simulated** where the interface says so; the analytics screen is labelled "Simulated Telemetry".
-- **No accuracy figures are claimed here.** The research notebook explored several architectures on a public panel-image dataset; this repository does not ship a validated model, so it quotes no accuracy number.
 
 ## Roadmap
 
-- Ship trained weights with a reproducible evaluation, then replace the mock classification path.
+- Retrain on a target site's own photos: the cross-dataset baseline is 75.7%, and site-specific imagery is how that goes higher.
 - Chain results across the step-by-step pages so each step builds on the previous one.
 - Compare an inspection against the previous one for the same panel and flag degradation over time.
 - Add an infrared (IR) thermography view alongside the visible-light inspection.
