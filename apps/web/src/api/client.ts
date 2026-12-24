@@ -104,6 +104,13 @@ export interface PhysicsResult {
   notes: string[];
 }
 
+export interface CrossDatasetResult {
+  accuracy: number | null;
+  macroF1?: number | null;
+  samples?: number | null;
+  description?: string | null;
+}
+
 export interface ModelBenchmark {
   key: string;
   name: string;
@@ -123,11 +130,20 @@ export interface ModelBenchmark {
   measuredTestAccuracy?: number | null;
   measuredTestMacroF1?: number | null;
   measuredTestSamples?: number | null;
+  /** Measured on a whole source the model never saw in training, when the API sends it. */
+  crossDataset?: CrossDatasetResult | null;
   modelVersion?: string;
   dataset?: string | null;
   license?: string | null;
   licenseNote?: string | null;
   perClassTest?: Record<string, any> | null;
+}
+
+export type ModelMetricsState = 'available' | 'deployed_unavailable' | 'service_unavailable';
+
+export interface ModelsResult {
+  models: ModelBenchmark[];
+  state: ModelMetricsState;
 }
 
 export const api = {
@@ -198,18 +214,22 @@ export const api = {
     };
   },
 
-  async getModels(): Promise<ModelBenchmark[]> {
+  async getModels(): Promise<ModelsResult> {
     try {
       const res = await fetch(`${API_BASE}/models`, { headers: authHeaders() });
       if (res.ok) {
         const json = await res.json();
-        return json.data.models || [];
+        const models: ModelBenchmark[] = json.data?.models || [];
+        // Only the deployed entry carries measurements of this deployment. Without it the list
+        // holds published third-party figures, which must never stand in for our own numbers.
+        const hasDeployed = models.some(m => m.evaluationSource === 'MEASURED_HELD_OUT_TEST');
+        return { models, state: hasDeployed ? 'available' : 'deployed_unavailable' };
       }
     } catch {
       // No offline catalogue: model metrics are only ever shown from the live service.
     }
 
-    return [];
+    return { models: [], state: 'service_unavailable' };
   },
 
   async calculatePhysics(params: PhysicsParams): Promise<PhysicsResult> {

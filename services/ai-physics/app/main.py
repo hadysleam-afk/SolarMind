@@ -168,6 +168,8 @@ def get_model_benchmarks():
         "measured_test_samples": test.get("samples"),
         "per_class_test": test.get("per_class"),
         "confusion_matrix_test": test.get("confusion_matrix"),
+        # Measured on a whole source the model never saw in training (see the model card).
+        "cross_dataset": metrics.get("cross_dataset"),
         "evaluation_note": card.get("evaluation_note"),
     }
 

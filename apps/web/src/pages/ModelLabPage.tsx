@@ -23,17 +23,30 @@ import {
   Cell,
 } from 'recharts';
 import { useLanguage } from '../context/LanguageContext';
-import { api, ModelBenchmark } from '../api/client';
+import { api, ModelBenchmark, ModelMetricsState, CrossDatasetResult } from '../api/client';
 import { DemoBadge } from '../components/common/DemoBadge';
+
+/**
+ * From services/ai-physics/weights/model_card.json (v2): 75.67% on the 1,015 images of a source
+ * the model never saw in any form. Only used when the API does not send the cross-dataset block.
+ */
+const CROSS_DATASET_FROM_MODEL_CARD: CrossDatasetResult = { accuracy: 75.7, samples: 1015, macroF1: 72.9 };
+
+const crossDatasetFor = (m: ModelBenchmark): CrossDatasetResult | null => {
+  if (m.evaluationSource !== 'MEASURED_HELD_OUT_TEST') return null;
+  return m.crossDataset ?? CROSS_DATASET_FROM_MODEL_CARD;
+};
 
 export const ModelLabPage: React.FC = () => {
   const { t, isRtl } = useLanguage();
   const [models, setModels] = useState<ModelBenchmark[]>([]);
   const [loading, setLoading] = useState(true);
+  const [metricsState, setMetricsState] = useState<ModelMetricsState>('available');
   const [selectedModel, setSelectedModel] = useState<ModelBenchmark | null>(null);
 
   useEffect(() => {
-    api.getModels().then(data => {
+    api.getModels().then(({ models: data, state }) => {
+      setMetricsState(state);
       setModels(data);
       if (data.length > 0) {
         setSelectedModel(data[0]);
@@ -42,10 +55,13 @@ export const ModelLabPage: React.FC = () => {
     });
   }, []);
 
+  const deployed = models.find(m => m.evaluationSource === 'MEASURED_HELD_OUT_TEST') ?? null;
+
   const chartData = models.map(m => ({
     name: m.name.replace('Fine-Tuned ', '').replace('Tuned ', ''),
     accuracy: m.reportedValAccuracy,
     key: m.key,
+    source: m.evaluationSource,
   }));
 
   return (
@@ -57,6 +73,21 @@ export const ModelLabPage: React.FC = () => {
         </h1>
         <p className="text-sm text-slate-400 mt-1 max-w-3xl">{t('modelLabSubtitle')}</p>
       </div>
+
+      {/* Metrics unavailable: never let published third-party figures stand in for ours */}
+      {metricsState !== 'available' && (
+        <div className="p-4 rounded-2xl bg-solar-amber/10 border border-solar-amber/40 flex items-start gap-3">
+          <AlertTriangle className="w-5 h-5 text-solar-amber shrink-0 mt-0.5" />
+          <div className="space-y-1">
+            <p className="font-bold text-white text-sm">Model metrics unavailable right now</p>
+            <p className="text-xs text-slate-300 leading-relaxed max-w-3xl">
+              {metricsState === 'service_unavailable'
+                ? 'The AI service is waking up, so the deployed classifier has no measured numbers to show at this moment. Reload in a minute and the held-out test accuracy appears here.'
+                : 'The AI service did not answer, so the deployed classifier has no measured numbers to show right now. The entries below are published third-party results on similar data, not measurements of this deployment.'}
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Dataset Context Banner */}
       <div className="p-4 rounded-2xl bg-solar-navy-card border border-solar-navy-border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
@@ -83,7 +114,8 @@ export const ModelLabPage: React.FC = () => {
         </a>
       </div>
 
-      {/* Accuracy Comparison Bar Chart */}
+      {/* Accuracy Comparison Bar Chart — only with the deployed model's own measurement */}
+      {deployed && (
       <div className="glass-panel rounded-2xl p-6 border border-solar-navy-border space-y-4">
         <div className="flex items-center justify-between">
           <div>
@@ -118,7 +150,12 @@ export const ModelLabPage: React.FC = () => {
                   color: '#FFF',
                   fontSize: '12px',
                 }}
-                formatter={(val: any) => [`${val}%`, 'Accuracy (held-out test for the deployed model)']}
+                formatter={(val: any, _name: any, item: any) => [
+                  `${val}%`,
+                  item?.payload?.source === 'EXTERNAL_LITERATURE'
+                    ? 'Accuracy — published third-party result'
+                    : 'Accuracy — held-out test, this deployment',
+                ]}
               />
               <Bar dataKey="accuracy" radius={[6, 6, 0, 0]}>
                 {chartData.map((entry, index) => (
@@ -140,6 +177,7 @@ export const ModelLabPage: React.FC = () => {
           </ResponsiveContainer>
         </div>
       </div>
+      )}
 
       {/* Model Cards Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -165,8 +203,24 @@ export const ModelLabPage: React.FC = () => {
                     {m.reportedValAccuracy}%
                   </span>
                   <p className="text-[9px] text-slate-400">{m.evaluationSource === 'EXTERNAL_LITERATURE' ? 'published' : 'held-out test'}</p>
+                  {crossDatasetFor(m) && (
+                    <p className="text-[9px] text-slate-400">
+                      {crossDatasetFor(m)!.accuracy}% cross-dataset
+                    </p>
+                  )}
                 </div>
               </div>
+
+              {crossDatasetFor(m) && (
+                <p className="mt-3 text-[10px] text-slate-300 leading-relaxed">
+                  <span className="text-solar-teal font-semibold">Measured: </span>
+                  {m.measuredTestAccuracy ?? m.reportedValAccuracy}% held-out test
+                  {m.measuredTestSamples ? ` (${m.measuredTestSamples} images)` : ''}
+                  {' \u00b7 '}
+                  {crossDatasetFor(m)!.accuracy}% on {crossDatasetFor(m)!.samples ?? 'a source'}{' '}
+                  images from a source the model never saw in training
+                </p>
+              )}
 
               <div className="mt-3 space-y-2 text-xs">
                 <p className="text-slate-300 leading-relaxed text-[11px]">{m.description}</p>
@@ -228,7 +282,9 @@ export const ModelLabPage: React.FC = () => {
           <span>Evaluation Metric Integrity Notice</span>
         </h4>
         <p className="text-slate-400 leading-relaxed">
-          The first entry is the classifier actually deployed: a MobileNetV3-Small fine-tuned on the six classes and measured on a held-out test split that was never used for training or model selection. Entries marked "published" are third-party results from the original Kaggle study on the same dataset; they are context, not measurements of this deployment.
+          {deployed
+            ? 'The deployed entry is the classifier actually serving predictions: a MobileNetV3-Small fine-tuned on the six classes and measured on a held-out test split that was never used for training or model selection, plus a cross-dataset run on a source the model never saw in any form. Entries marked "published" are third-party results from the original Kaggle study on the same dataset; they are context, not measurements of this deployment.'
+            : 'The deployed classifier has no measured numbers to show right now because the AI service is not answering. Everything listed here is a published third-party result from the original Kaggle study on the same dataset: context, not measurements of this deployment.'}
         </p>
       </div>
     </div>

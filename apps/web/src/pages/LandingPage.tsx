@@ -80,14 +80,14 @@ export const LandingPage: React.FC = () => {
           {/* Quick Metrics Strip */}
           <div className="pt-8 border-t border-solar-navy-border/60 grid grid-cols-2 sm:grid-cols-4 gap-4 text-start">
             <div>
-              <p className="text-xs text-slate-400 font-medium">Fine-Tuned ResNet-50</p>
-              <p className="text-xl font-bold text-solar-teal">91.38%</p>
-              <p className="text-[10px] text-slate-400">Val. Accuracy (Kaggle)</p>
+              <p className="text-xs text-slate-400 font-medium">Deployed Classifier</p>
+              <p className="text-xl font-bold text-solar-teal">94.1%</p>
+              <p className="text-[10px] text-slate-400">Held-out test (409 images)</p>
             </div>
             <div>
-              <p className="text-xs text-slate-400 font-medium">Soft Voting Ensemble</p>
-              <p className="text-xl font-bold text-white">90.23%</p>
-              <p className="text-[10px] text-slate-400">Val. Accuracy (Kaggle)</p>
+              <p className="text-xs text-slate-400 font-medium">On a New Source</p>
+              <p className="text-xl font-bold text-white">75.7%</p>
+              <p className="text-[10px] text-slate-400">Cross-dataset (1,015 images)</p>
             </div>
             <div>
               <p className="text-xs text-slate-400 font-medium">Defect Taxonomy</p>

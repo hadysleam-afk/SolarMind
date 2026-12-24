@@ -121,6 +121,22 @@ router.get('/', async (req: Request, res: Response, next: NextFunction) => {
           license: deployedRaw.license || null,
           licenseNote: deployedRaw.license_note || null,
           perClassTest: deployedRaw.per_class_test || null,
+          // Measured on a whole source the model never saw in training. Absent on older
+          // API builds; the web app then shows the held-out figure only.
+          crossDataset: deployedRaw.cross_dataset
+            ? {
+                accuracy:
+                  deployedRaw.cross_dataset.accuracy != null
+                    ? Number((deployedRaw.cross_dataset.accuracy * 100).toFixed(1))
+                    : null,
+                macroF1:
+                  deployedRaw.cross_dataset.macro_f1 != null
+                    ? Number((deployedRaw.cross_dataset.macro_f1 * 100).toFixed(1))
+                    : null,
+                samples: deployedRaw.cross_dataset.samples ?? null,
+                description: deployedRaw.cross_dataset.description || null,
+              }
+            : null,
         }
       : null;
 
@@ -135,6 +151,13 @@ router.get('/', async (req: Request, res: Response, next: NextFunction) => {
       success: true,
       data: {
         models: deployed ? [deployed, ...external] : external,
+        // The deployed entry is the only one measured on this deployment. When the AI service
+        // does not answer there is no such entry, and the list holds published third-party
+        // figures only; the web app must say so instead of presenting them as ours.
+        metricsState: deployed ? 'AVAILABLE' : 'DEPLOYED_UNAVAILABLE',
+        metricsUnavailableReason: deployed
+          ? null
+          : 'The AI service did not answer, so the deployed classifier has no measured metrics to show right now. The published figures are third-party results on similar data, not measurements of this deployment.',
         deployedModel: deployed,
         aiServiceOnline: health.isOnline,
         aiModelVersion: aiDetails.model_version || 'none',
