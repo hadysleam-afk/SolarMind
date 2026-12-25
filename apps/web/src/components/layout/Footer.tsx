@@ -85,7 +85,28 @@ export const Footer: React.FC = () => {
           </div>
         </div>
 
-        <div className="pt-8 mt-8 border-t border-solar-navy-border/50 flex flex-col sm:flex-row items-center justify-between gap-4 text-[11px]">
+        {/* Contact: the developer's own name and reachable details, written so a visitor can copy them. */}
+        <div className="pt-8 mt-8 border-t border-solar-navy-border/50 flex flex-col sm:flex-row items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-4 gap-y-1.5 text-[13px]">
+            <span className="font-bold text-white">Hady Sleam</span>
+            <a
+              href="tel:+201008236359"
+              className="text-solar-teal hover:text-white hover:underline font-mono"
+              dir="ltr"
+            >
+              +20 100 823 6359
+            </a>
+            <a
+              href="mailto:hadysleam@gmail.com"
+              className="text-slate-300 hover:text-white hover:underline"
+            >
+              hadysleam@gmail.com
+            </a>
+          </div>
+          <span className="text-[11px] text-slate-400">Built and maintained by Hady Sleam</span>
+        </div>
+
+        <div className="pt-6 mt-6 border-t border-solar-navy-border/50 flex flex-col sm:flex-row items-center justify-between gap-4 text-[11px]">
           <p>© {new Date().getFullYear()} SolarMind AI Engineering Platform. All rights reserved.</p>
           <div className="flex items-center gap-4">
             <span className="text-slate-400">Bilingual Support: English & العربية (RTL)</span>

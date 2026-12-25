@@ -321,6 +321,35 @@ export const api = {
     };
   },
 
+  /**
+   * A labelled sample result for the read-only demo. No request leaves the page,
+   * no model runs, nothing is stored, and the note says so.
+   */
+  runDemoInspection() {
+    return {
+      inspection: {
+        id: `demo-${Date.now()}`,
+        status: 'DEMO',
+        inspectionDate: new Date().toISOString(),
+        prediction: {
+          predictedClass: 'Dusty',
+          confidence: 0.887,
+          probabilities: {
+            Clean: 0.041,
+            'Bird-Drop': 0.015,
+            Dusty: 0.887,
+            'Snow-Covered': 0.004,
+            'Electrical-Damage': 0.028,
+            'Physical-Damage': 0.025,
+          },
+          isMock: true,
+          modelName: 'Demo output (the trained model did not run)',
+          statusNote: 'DEMO_SAMPLE: a fixed sample answer for the read-only demo. No model ran and nothing was saved.',
+        },
+      },
+    };
+  },
+
   async submitInspection(formData: FormData): Promise<{ data: any; offline: boolean }> {
     try {
       const res = await fetch(`${API_BASE}/inspections`, {

@@ -67,6 +67,7 @@ export const InspectionStudioPage: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [result, setResult] = useState<any | null>(null);
   const [resultOffline, setResultOffline] = useState(false);
+  const [resultDemo, setResultDemo] = useState(false);
   const [prefillNote, setPrefillNote] = useState<string | null>(null);
 
   // The signed-in user's own past readings, so the studio is not a dead end.
@@ -77,6 +78,13 @@ export const InspectionStudioPage: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const loadHistory = useCallback(async () => {
+    // A visitor without an account has no stored readings, so there is nothing to ask for.
+    if (isDemo) {
+      setHistory([]);
+      setHistoryError(null);
+      setHistoryLoading(false);
+      return;
+    }
     setHistoryLoading(true);
     setHistoryError(null);
     try {
@@ -178,8 +186,17 @@ export const InspectionStudioPage: React.FC = () => {
       if (irradiance) formData.append('irradiance', irradiance);
       if (ambientTemp) formData.append('ambientTemp', ambientTemp);
 
+      if (isDemo) {
+        // Read-only demo: the answer is a labelled sample and nothing is stored.
+        setResult(api.runDemoInspection());
+        setResultDemo(true);
+        setResultOffline(false);
+        return;
+      }
+
       const { data, offline } = await api.submitInspection(formData);
       setResult(data);
+      setResultDemo(false);
       setResultOffline(offline);
       if (!offline) {
         loadHistory();
@@ -457,9 +474,16 @@ export const InspectionStudioPage: React.FC = () => {
                 </div>
               )}
 
+              {resultDemo && (
+                <div className="p-3 rounded-xl bg-solar-amber/10 border border-solar-amber/30 text-solar-amber text-[11px] flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{t('demoResultNote')}</span>
+                </div>
+              )}
+
               {/* Chained navigation: the result is the start of the flow, not the end */}
               <div className="flex flex-wrap items-center gap-2">
-                {!resultOffline && result.inspection?.id && (
+                {!resultOffline && !resultDemo && result.inspection?.id && (
                   <Link
                     to={`/reports/${result.inspection.id}`}
                     className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-solar-teal hover:bg-solar-teal-hover text-white text-[11px] font-bold shadow-glow"

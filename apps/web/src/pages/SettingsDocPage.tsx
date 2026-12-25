@@ -199,6 +199,10 @@ export const SettingsDocPage: React.FC = () => {
               </div>
             )}
 
+            {isDemo && (
+              <p className="text-[11px] text-slate-400 leading-relaxed">{t('demoIdentityNote')}</p>
+            )}
+
             {isDemo ? (
               <form onSubmit={handleSignIn} className="space-y-3 text-xs">
                 <div>

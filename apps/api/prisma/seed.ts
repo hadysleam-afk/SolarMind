@@ -40,7 +40,7 @@ async function main() {
   const admin = await prisma.user.create({
     data: {
       email: 'admin@solarmind.ai',
-      name: 'Dr. Elena Vance (Lead Solar Scientist)',
+      name: 'Hady Sleam (demo engineer)',
       passwordHash: await bcrypt.hash(adminPassword.password, 10),
       role: 'ADMIN',
     },

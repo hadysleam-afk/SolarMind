@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Lock, RefreshCw, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { DemoSessionBanner } from './DemoSessionBanner';
 
 /**
  * Guards the pages that show account data.
@@ -11,8 +12,12 @@ import { useLanguage } from '../../context/LanguageContext';
  * instead of filling the screen with simulated numbers. A token the API no longer
  * accepts (expired or revoked) is cleared here, so the next sign-in is clean.
  */
-export const RequireSession: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { token, logout } = useAuth();
+export const RequireSession: React.FC<{
+  children: React.ReactNode;
+  /** Pages that render from sample data may be opened by a visitor without an account. */
+  allowDemo?: boolean;
+}> = ({ children, allowDemo = false }) => {
+  const { token, logout, isDemo } = useAuth();
   const { t } = useLanguage();
   const [state, setState] = useState<'checking' | 'ready' | 'signedOut'>(
     token ? 'checking' : 'signedOut'
@@ -52,6 +57,16 @@ export const RequireSession: React.FC<{ children: React.ReactNode }> = ({ childr
     // A one-shot check per token; logout is intentionally not a dependency.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
+
+  // A visitor without an account sees the sample-data pages, clearly marked and read-only.
+  if (isDemo && allowDemo) {
+    return (
+      <div className="space-y-4">
+        <DemoSessionBanner />
+        {children}
+      </div>
+    );
+  }
 
   if (state === 'ready') {
     return <>{children}</>;

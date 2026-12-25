@@ -77,6 +77,8 @@ export const LandingPage: React.FC = () => {
             </Link>
           </div>
 
+          <p className="text-[11px] text-slate-400 leading-relaxed max-w-xl">{t('landingDemoNote')}</p>
+
           {/* Quick Metrics Strip */}
           <div className="pt-8 border-t border-solar-navy-border/60 grid grid-cols-2 sm:grid-cols-4 gap-4 text-start">
             <div>

@@ -77,7 +77,7 @@ export const App: React.FC = () => {
               <Route
                 path="/dashboard"
                 element={
-                  <RequireSession>
+                  <RequireSession allowDemo>
                     <DashboardPage />
                   </RequireSession>
                 }
@@ -85,7 +85,7 @@ export const App: React.FC = () => {
               <Route
                 path="/studio"
                 element={
-                  <RequireSession>
+                  <RequireSession allowDemo>
                     <InspectionStudioPage />
                   </RequireSession>
                 }

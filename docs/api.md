@@ -11,7 +11,7 @@ The SolarMind AI platform exposes a standardized RESTful API via the Node.js Exp
 - **Body**:
   ```json
   {
-    "name": "Dr. Elena Vance",
+    "name": "Hady Sleam (demo)",
     "email": "engineer@solarmind.ai",
     "password": "secure_password_123",
     "role": "ENGINEER"

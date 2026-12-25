@@ -221,6 +221,15 @@ export const translations = {
       "Sites, inspections and reports belong to an account. Sign in and this page shows your own records instead of demo data.",
     sessionChecking: "Checking your session...",
     sessionExpired: "Your session ended. Sign in again to continue.",
+    demoBannerTitle: "Read-only demo: sample data",
+    demoBannerBody:
+      "This is Hady Sleam's demo of SolarMind. The pages below run on fixed sample data, nothing you do here is saved, and an inspection answer is a labelled sample rather than a model run. Sign in to use your own account.",
+    demoResultNote:
+      "Read-only demo: this is a fixed sample answer. No model ran and nothing was saved. Sign in to run a real inspection on your own account.",
+    demoIdentityNote:
+      "The demo identity is Hady Sleam, the developer of SolarMind. It is read-only: nothing is saved until you sign in with an account.",
+    landingDemoNote:
+      "The studio and the dashboard open in a read-only demo: sample data, nothing saved, no account needed.",
 
     // Team / organization
     teamTitle: "Team",
@@ -562,6 +571,15 @@ export const translations = {
       "المواقع والفحوصات والتقارير مربوطة بحساب. سجّل دخول والصفحة هتعرض سجلاتك إنت بدل بيانات العرض التجريبي.",
     sessionChecking: "بنراجع الجلسة...",
     sessionExpired: "الجلسة خلصت. سجّل الدخول تاني عشان تكمّل.",
+    demoBannerTitle: "ديمو للقراءة فقط: بيانات تجريبية",
+    demoBannerBody:
+      "ده ديمو SolarMind بتاع هادي سليم. الصفحات اللي تحت شغالة على بيانات تجريبية ثابتة، ومفيش أي حاجة بتتحفظ، ونتيجة الفحص عيّنة موضوعة مش تشغيل للموديل. سجّل الدخول لو عايز تشتغل على حسابك.",
+    demoResultNote:
+      "ديمو للقراءة فقط: دي نتيجة عيّنة ثابتة. الموديل ماشتغلش ومفيش حاجة اتحفظت. سجّل الدخول عشان تعمل فحص حقيقي على حسابك.",
+    demoIdentityNote:
+      "الهوية التجريبية باسم هادي سليم، مطوّر SolarMind. للقراءة فقط: مفيش حاجة بتتحفظ قبل ما تسجّل الدخول بحساب.",
+    landingDemoNote:
+      "الاستوديو واللوحة بيفتحوا في ديمو للقراءة فقط: بيانات تجريبية، مفيش حفظ، ومن غير حساب.",
 
     // Team / organization
     teamTitle: "الفريق",

@@ -26,10 +26,15 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+/**
+ * The identity a visitor browses with before signing in. It carries the name of
+ * the person who built the platform, so every demo screen says whose demo it is,
+ * and it never wears the name of a fictional customer or employee.
+ */
 const DEMO_USER: User = {
-  id: 'usr-engineer-demo',
-  name: 'Dr. Elena Vance (Lead Solar Scientist)',
-  email: 'engineer@solarmind.ai',
+  id: 'usr-demo-engineer',
+  name: 'Hady Sleam (demo)',
+  email: 'demo@solarmind.ai',
   role: 'ENGINEER',
 };
 
@@ -98,9 +103,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     persist(
       role === 'ADMIN'
         ? {
-            id: 'usr-admin-demo',
-            name: 'Operations Admin',
-            email: 'admin@solarmind.ai',
+            id: 'usr-demo-admin',
+            name: 'Hady Sleam (demo)',
+            email: 'demo@solarmind.ai',
             role: 'ADMIN',
           }
         : DEMO_USER,

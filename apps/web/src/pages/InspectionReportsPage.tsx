@@ -356,7 +356,7 @@ export const InspectionReportsPage: React.FC = () => {
         <div className="pt-6 border-t border-solar-navy-border/60 print:border-black flex justify-between items-end text-xs text-slate-400 print:text-black font-mono">
           <div>
             <p>Verification Signature: _______________________</p>
-            <p className="mt-1">Dr. Elena Vance / Operations Lead</p>
+            <p className="mt-1">Hady Sleam / SolarMind</p>
           </div>
           <div>
             <p>SolarMind AI v1.0.0 Monorepo</p>
