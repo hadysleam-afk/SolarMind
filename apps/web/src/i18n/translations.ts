@@ -230,6 +230,15 @@ export const translations = {
       "The demo identity is Hady Sleam, the developer of SolarMind. It is read-only: nothing is saved until you sign in with an account.",
     landingDemoNote:
       "The studio and the dashboard open in a read-only demo: sample data, nothing saved, no account needed.",
+    demoMoneyTitle: "What this surface state costs",
+    demoMoneyLostPerPanel: "Lost per panel",
+    demoMoneyPerThousand: "Per 1,000 panels",
+    demoMoneyEnergy: "Energy lost",
+    demoMoneyPerDay: "per day",
+    demoMoneyPerYear: "a year",
+    demoMoneyPriceLabel: "Your electricity price",
+    demoMoneyAssumption:
+      "Worked example: {watts} W module, {yield} kWh per kW per day, {severity}% of output lost while this state is open. Those are documented defaults, not measurements. The full cleaning decision uses your own site readings and your own price.",
 
     // Team / organization
     teamTitle: "Team",
@@ -580,6 +589,15 @@ export const translations = {
       "الهوية التجريبية باسم هادي سليم، مطوّر SolarMind. للقراءة فقط: مفيش حاجة بتتحفظ قبل ما تسجّل الدخول بحساب.",
     landingDemoNote:
       "الاستوديو واللوحة بيفتحوا في ديمو للقراءة فقط: بيانات تجريبية، مفيش حفظ، ومن غير حساب.",
+    demoMoneyTitle: "حالة السطح دي بتكلف كام",
+    demoMoneyLostPerPanel: "الفقد في اللوح",
+    demoMoneyPerThousand: "لكل ١٠٠٠ لوح",
+    demoMoneyEnergy: "طاقة مفقودة",
+    demoMoneyPerDay: "في اليوم",
+    demoMoneyPerYear: "في السنة",
+    demoMoneyPriceLabel: "سعر الكيلوواط/ساعة عندك",
+    demoMoneyAssumption:
+      "مثال محسوب: لوح {watts} وات، {yield} كيلوواط/ساعة لكل كيلوواط في اليوم، و{severity}% من الإنتاج بيتفقد طول ما الحالة دي موجودة. دي أرقام افتراضية موثقة مش قياسات. قرار التنظيف الكامل بيستخدم قراءات موقعك وسعرك إنت.",
 
     // Team / organization
     teamTitle: "الفريق",

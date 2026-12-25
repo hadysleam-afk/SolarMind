@@ -22,6 +22,7 @@ import { useAuth } from '../context/AuthContext';
 import { api, InspectionHistoryItem } from '../api/client';
 import { DemoBadge } from '../components/common/DemoBadge';
 import { formatDateTime } from '../lib/format';
+import { demoDailyLoss, DEMO_PANEL_WATTS, DEMO_SPECIFIC_YIELD } from '../lib/demoEconomics';
 
 const CLASS_COLORS: Record<string, string> = {
   Clean: '#10B981',
@@ -68,6 +69,9 @@ export const InspectionStudioPage: React.FC = () => {
   const [result, setResult] = useState<any | null>(null);
   const [resultOffline, setResultOffline] = useState(false);
   const [resultDemo, setResultDemo] = useState(false);
+  // The demo's money figure is only as good as the price the visitor types, so it is editable.
+  const [demoPrice, setDemoPrice] = useState('0.05');
+  const [demoCurrency, setDemoCurrency] = useState('USD');
   const [prefillNote, setPrefillNote] = useState<string | null>(null);
 
   // The signed-in user's own past readings, so the studio is not a dead end.
@@ -480,6 +484,76 @@ export const InspectionStudioPage: React.FC = () => {
                   <span>{t('demoResultNote')}</span>
                 </div>
               )}
+
+              {resultDemo &&
+                (() => {
+                  const cls = result.inspection?.prediction?.predictedClass || 'Dusty';
+                  const loss = demoDailyLoss(cls, Number(demoPrice) || 0);
+                  const symbol = demoCurrency === 'USD' ? '$' : `${demoCurrency} `;
+                  return (
+                    <div className="rounded-xl border border-solar-navy-border bg-solar-navy-deep p-4 space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <h5 className="text-[11px] font-bold text-white uppercase tracking-wider">
+                          {t('demoMoneyTitle')}
+                        </h5>
+                        <DemoBadge type="demo" />
+                      </div>
+                      <div className="grid grid-cols-3 gap-3">
+                        <div>
+                          <p className="text-[10px] text-slate-400">{t('demoMoneyLostPerPanel')}</p>
+                          <p className="text-base font-bold text-solar-amber">
+                            {symbol}
+                            {loss.moneyPerPanelPerDay.toFixed(loss.perPanelDecimals)}
+                          </p>
+                          <p className="text-[10px] text-slate-500">
+                            {t('demoMoneyPerDay')} · {symbol}
+                            {loss.moneyPerPanelPerYear.toFixed(2)} {t('demoMoneyPerYear')}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-[10px] text-slate-400">{t('demoMoneyPerThousand')}</p>
+                          <p className="text-base font-bold text-solar-amber">
+                            {symbol}
+                            {loss.moneyPerThousandPerDay.toFixed(2)}
+                          </p>
+                          <p className="text-[10px] text-slate-500">{t('demoMoneyPerDay')}</p>
+                        </div>
+                        <div>
+                          <p className="text-[10px] text-slate-400">{t('demoMoneyEnergy')}</p>
+                          <p className="text-base font-bold text-white">{loss.kwhLostPerDay.toFixed(3)}</p>
+                          <p className="text-[10px] text-slate-500">kWh</p>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
+                        <span>{t('demoMoneyPriceLabel')}</span>
+                        <input
+                          value={demoPrice}
+                          onChange={e => setDemoPrice(e.target.value)}
+                          inputMode="decimal"
+                          className="w-20 px-2 py-1 rounded-lg bg-solar-navy border border-solar-navy-border text-white text-xs"
+                        />
+                        <select
+                          value={demoCurrency}
+                          onChange={e => setDemoCurrency(e.target.value)}
+                          className="px-2 py-1 rounded-lg bg-solar-navy border border-solar-navy-border text-white text-xs"
+                        >
+                          {['USD', 'EGP', 'SAR', 'AED'].map(c => (
+                            <option key={c} value={c}>
+                              {c}
+                            </option>
+                          ))}
+                        </select>
+                        <span>per kWh</span>
+                      </div>
+                      <p className="text-[10px] text-slate-500 leading-relaxed">
+                        {t('demoMoneyAssumption')
+                          .replace('{watts}', String(DEMO_PANEL_WATTS))
+                          .replace('{yield}', String(DEMO_SPECIFIC_YIELD))
+                          .replace('{severity}', String(Math.round(loss.severity * 100)))}
+                      </p>
+                    </div>
+                  );
+                })()}
 
               {/* Chained navigation: the result is the start of the flow, not the end */}
               <div className="flex flex-wrap items-center gap-2">
