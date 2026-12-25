@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Eye, Lock } from 'lucide-react';
+import { CalendarClock, Eye, Lock } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 
 /**
@@ -29,13 +29,22 @@ export const DemoSessionBanner: React.FC = () => {
           </p>
         </div>
       </div>
-      <Link
-        to="/settings"
-        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-solar-amber/20 hover:bg-solar-amber/30 text-solar-amber text-[11px] font-bold border border-solar-amber/30 transition-colors"
-      >
-        <Lock className="w-3.5 h-3.5" />
-        <span>{t('signInHere')}</span>
-      </Link>
+      <div className="flex flex-wrap items-center gap-2">
+        <a
+          href="mailto:hadysleam@gmail.com?subject=SolarMind%20-%2015%20minutes%20about%20our%20site"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-solar-teal hover:bg-solar-teal-hover text-white text-[11px] font-bold shadow-glow transition-colors"
+        >
+          <CalendarClock className="w-3.5 h-3.5" />
+          <span>{t('demoBookCall')}</span>
+        </a>
+        <Link
+          to="/settings"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-solar-amber/20 hover:bg-solar-amber/30 text-solar-amber text-[11px] font-bold border border-solar-amber/30 transition-colors"
+        >
+          <Lock className="w-3.5 h-3.5" />
+          <span>{t('signInHere')}</span>
+        </Link>
+      </div>
     </div>
   );
 };

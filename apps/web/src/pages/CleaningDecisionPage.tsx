@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Droplets, Calculator, RefreshCw, TrendingDown, CalendarClock, Wallet } from 'lucide-react';
+import { Droplets, Calculator, RefreshCw, TrendingDown, CalendarClock, Wallet, ArrowRight } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
@@ -247,6 +247,20 @@ export const CleaningDecisionPage: React.FC = () => {
               <li key={i}>· {note}</li>
             ))}
           </ul>
+
+          {isDemo && (
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-3 mt-1 border-t border-solar-navy-border/60">
+              <p className="text-xs text-slate-300 leading-relaxed max-w-xl">{t('demoBookCallLine')}</p>
+              <a
+                href="mailto:hadysleam@gmail.com?subject=SolarMind%20-%2015%20minutes%20about%20our%20site"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-solar-teal hover:bg-solar-teal-hover text-white text-xs font-bold shadow-glow transition-colors"
+              >
+                <CalendarClock className="w-4 h-4" />
+                <span>{t('demoBookCall')}</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </a>
+            </div>
+          )}
         </div>
       )}
 

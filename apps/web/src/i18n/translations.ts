@@ -237,6 +237,9 @@ export const translations = {
     demoMoneyPerDay: "per day",
     demoMoneyPerYear: "a year",
     demoWritesLocked: "Sign in to save your own numbers and open work orders.",
+    demoBookCall: "Book 15 minutes about your site",
+    demoBookCallLine:
+      "If this is close to your numbers, fifteen minutes is enough to check it against one of your own sites: send a message and Hady will come back with times.",
     demoMoneyPriceLabel: "Your electricity price",
     demoMoneyAssumption:
       "Worked example: {watts} W module, {yield} kWh per kW per day, {severity}% of output lost while this state is open. Those are documented defaults, not measurements. The full cleaning decision uses your own site readings and your own price.",
@@ -597,6 +600,9 @@ export const translations = {
     demoMoneyPerDay: "في اليوم",
     demoMoneyPerYear: "في السنة",
     demoWritesLocked: "سجّل الدخول عشان تحفظ أرقامك وتفتح أوامر شغل.",
+    demoBookCall: "احجز ١٥ دقيقة عن موقعك",
+    demoBookCallLine:
+      "لو الأرقام دي قريبة من أرقامك، ١٥ دقيقة كفاية نقيسها على موقع من مواقعك: ابعت رسالة وهادي هيرجعلك بالمواعيد.",
     demoMoneyPriceLabel: "سعر الكيلوواط/ساعة عندك",
     demoMoneyAssumption:
       "مثال محسوب: لوح {watts} وات، {yield} كيلوواط/ساعة لكل كيلوواط في اليوم، و{severity}% من الإنتاج بيتفقد طول ما الحالة دي موجودة. دي أرقام افتراضية موثقة مش قياسات. قرار التنظيف الكامل بيستخدم قراءات موقعك وسعرك إنت.",
