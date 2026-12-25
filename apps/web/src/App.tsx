@@ -37,7 +37,7 @@ export const App: React.FC = () => {
               <Route
                 path="/cleaning"
                 element={
-                  <RequireSession>
+                  <RequireSession allowDemo>
                     <CleaningDecisionPage />
                   </RequireSession>
                 }
@@ -45,7 +45,7 @@ export const App: React.FC = () => {
               <Route
                 path="/priorities"
                 element={
-                  <RequireSession>
+                  <RequireSession allowDemo>
                     <PrioritiesPage />
                   </RequireSession>
                 }

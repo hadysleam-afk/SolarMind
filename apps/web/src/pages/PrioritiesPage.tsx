@@ -3,6 +3,7 @@ import { ListOrdered, RefreshCw, AlertTriangle } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
+import { useAuth } from '../context/AuthContext';
 
 /**
  * Open faults ranked by the revenue they are expected to cost, so the first row is
@@ -10,6 +11,7 @@ import { api } from '../api/client';
  */
 export const PrioritiesPage: React.FC = () => {
   const { t } = useLanguage();
+  const { isDemo } = useAuth();
   const navigate = useNavigate();
   const [opening, setOpening] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -134,7 +136,8 @@ export const PrioritiesPage: React.FC = () => {
                     <td className="px-3 py-3">
                       <button
                         onClick={() => void openWorkOrder(item.inspectionId)}
-                        disabled={opening === item.inspectionId}
+                        disabled={isDemo || opening === item.inspectionId}
+                        title={isDemo ? t('demoWritesLocked') : undefined}
                         className="px-3 py-1.5 rounded-lg bg-solar-teal hover:bg-solar-teal-hover text-white text-[11px] font-bold disabled:opacity-50 whitespace-nowrap"
                       >
                         {opening === item.inspectionId ? t('woCreating') : t('woOpenWorkOrder')}

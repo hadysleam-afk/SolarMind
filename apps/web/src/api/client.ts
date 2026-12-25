@@ -3,6 +3,8 @@
  * Interfaces with Node.js Express API with graceful fallback to realistic simulated demo state.
  */
 
+import { demoCleaningPayload, demoPrioritiesPayload } from '../lib/demoData';
+
 const API_BASE = '/api/v1';
 
 /** The session token stored at sign-in, so every request carries the signed-in identity. */
@@ -486,6 +488,9 @@ export const api = {
   },
 
   async getCleaningDecision(siteId: string): Promise<any> {
+    // A visitor without an account gets the worked example, computed in the page.
+    if (!getStoredToken()) return demoCleaningPayload();
+
     const res = await fetch(`${API_BASE}/decisions/cleaning?siteId=${encodeURIComponent(siteId)}`, {
       headers: authHeaders(),
     });
@@ -516,6 +521,8 @@ export const api = {
   },
 
   async getPriorities(siteId?: string): Promise<any> {
+    if (!getStoredToken()) return demoPrioritiesPayload();
+
     const qs = siteId ? `?siteId=${encodeURIComponent(siteId)}` : '';
     const res = await fetch(`${API_BASE}/decisions/priorities${qs}`, { headers: authHeaders() });
     const json = await res.json().catch(() => null);

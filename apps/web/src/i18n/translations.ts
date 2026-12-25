@@ -236,6 +236,7 @@ export const translations = {
     demoMoneyEnergy: "Energy lost",
     demoMoneyPerDay: "per day",
     demoMoneyPerYear: "a year",
+    demoWritesLocked: "Sign in to save your own numbers and open work orders.",
     demoMoneyPriceLabel: "Your electricity price",
     demoMoneyAssumption:
       "Worked example: {watts} W module, {yield} kWh per kW per day, {severity}% of output lost while this state is open. Those are documented defaults, not measurements. The full cleaning decision uses your own site readings and your own price.",
@@ -595,6 +596,7 @@ export const translations = {
     demoMoneyEnergy: "طاقة مفقودة",
     demoMoneyPerDay: "في اليوم",
     demoMoneyPerYear: "في السنة",
+    demoWritesLocked: "سجّل الدخول عشان تحفظ أرقامك وتفتح أوامر شغل.",
     demoMoneyPriceLabel: "سعر الكيلوواط/ساعة عندك",
     demoMoneyAssumption:
       "مثال محسوب: لوح {watts} وات، {yield} كيلوواط/ساعة لكل كيلوواط في اليوم، و{severity}% من الإنتاج بيتفقد طول ما الحالة دي موجودة. دي أرقام افتراضية موثقة مش قياسات. قرار التنظيف الكامل بيستخدم قراءات موقعك وسعرك إنت.",

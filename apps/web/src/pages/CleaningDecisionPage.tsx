@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Droplets, Calculator, RefreshCw, TrendingDown, CalendarClock, Wallet } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { api } from '../api/client';
+import { useAuth } from '../context/AuthContext';
+import { demoCleaningFrom } from '../lib/demoData';
 
 interface Site {
   id: string;
@@ -16,6 +18,7 @@ interface Site {
  */
 export const CleaningDecisionPage: React.FC = () => {
   const { t } = useLanguage();
+  const { isDemo } = useAuth();
   const [sites, setSites] = useState<Site[]>([]);
   const [siteId, setSiteId] = useState('');
   const [data, setData] = useState<any | null>(null);
@@ -113,8 +116,22 @@ export const CleaningDecisionPage: React.FC = () => {
     );
   }
 
-  const soiling = data?.soiling;
-  const decision = data?.decision;
+  // In the demo the example is recomputed here, so changing a number changes the answer.
+  const demoPayload = isDemo
+    ? demoCleaningFrom({
+        capacityKw: data?.site?.capacityKw ?? 5200,
+        pricePerKwh: Number(pricePerKwh) || 0,
+        cleaningCostPerVisit: Number(cleaningCost) || 0,
+        specificYield: Number(specificYield) || 4.5,
+        soilingRate: (Number(soilingRate) || 0) / 100,
+        currentLoss: data?.soiling?.siteLossFraction ?? 0.031,
+        currentIntervalDays: intervalDays ? Number(intervalDays) : null,
+        currency: currency.trim().toUpperCase() || 'USD',
+      })
+    : null;
+
+  const soiling = demoPayload?.soiling ?? data?.soiling;
+  const decision = demoPayload?.decision ?? data?.decision;
   const money = (value: number | null | undefined) =>
     value === null || value === undefined
       ? '—'
@@ -269,15 +286,21 @@ export const CleaningDecisionPage: React.FC = () => {
             </div>
           ))}
         </div>
-        <div className="flex items-center gap-3">
-          <button
-            type="submit"
-            disabled={saving}
-            className="px-5 py-2 rounded-xl bg-solar-teal hover:bg-solar-teal-hover text-white text-sm font-bold disabled:bg-slate-600"
-          >
-            {saving ? t('loading') : t('save')}
-          </button>
-          {saved && <span className="text-xs text-emerald-400">{t('cleaningSaved')}</span>}
+        <div className="flex flex-wrap items-center gap-3">
+          {isDemo ? (
+            <span className="text-[11px] text-solar-amber">{t('demoWritesLocked')}</span>
+          ) : (
+            <>
+              <button
+                type="submit"
+                disabled={saving}
+                className="px-5 py-2 rounded-xl bg-solar-teal hover:bg-solar-teal-hover text-white text-sm font-bold disabled:bg-slate-600"
+              >
+                {saving ? t('loading') : t('save')}
+              </button>
+              {saved && <span className="text-xs text-emerald-400">{t('cleaningSaved')}</span>}
+            </>
+          )}
         </div>
         <p className="text-[11px] text-slate-500 leading-relaxed flex items-start gap-1.5">
           <TrendingDown className="w-3.5 h-3.5 mt-0.5 shrink-0" />
