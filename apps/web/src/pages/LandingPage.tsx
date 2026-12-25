@@ -25,7 +25,7 @@ export const LandingPage: React.FC = () => {
     { title: 'Bird-Drop', desc: 'Localized organic soiling & hot-spot risk', color: 'from-amber-500/20 to-orange-500/10' },
     { title: 'Dusty', desc: 'Particulate soiling causing optical attenuation', color: 'from-yellow-600/20 to-amber-500/10' },
     { title: 'Snow-Covered', desc: 'Cryogenic blockage reducing power to near zero', color: 'from-cyan-500/20 to-blue-500/10' },
-    { title: 'Electrical-Damage', desc: 'Internal hot-spots, bypass diode or PID faults', color: 'from-rose-500/20 to-red-600/10' },
+    { title: 'Electrical-Damage', desc: 'Visible surface damage: burn marks, discolouration or cracked glass', color: 'from-rose-500/20 to-red-600/10' },
     { title: 'Physical-Damage', desc: 'Mechanical microcracks and cell fractures', color: 'from-purple-500/20 to-pink-500/10' },
   ];
 
@@ -186,7 +186,7 @@ export const LandingPage: React.FC = () => {
             </div>
             <h3 className="font-bold text-white text-base">Python Service (FastAPI & Torch)</h3>
             <p className="text-xs text-slate-400 leading-relaxed">
-              Executes PyTorch ResNet-50 inference or transparent mock demo, first-principles PV equations, and NOCT thermal calculations.
+              Executes MobileNetV3-Small (ONNX) inference or a transparent mock demo, first-principles PV equations, and NOCT thermal calculations.
             </p>
             <div className="pt-2 text-[11px] text-cyan-400 font-mono">services/ai-physics (Port 8000)</div>
           </div>

@@ -68,6 +68,8 @@ export const Footer: React.FC = () => {
                   <ExternalLink className="w-3 h-3" />
                 </a>
               </li>
+              {/* Published in the notebook above, not measured on this deployment (model_card.json: external_benchmarks). */}
+              <li className="text-slate-500">Third-party benchmarks from that notebook, not our deployed model:</li>
               <li>Fine-Tuned ResNet-50: 91.38% Val Acc</li>
               <li>Soft Voting Ensemble: 90.23% Val Acc</li>
               <li>EfficientNet-B0: 87.93% Val Acc</li>
