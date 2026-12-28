@@ -41,6 +41,11 @@ export const createApp = (): Express => {
   const app = express();
   app.disable('x-powered-by');
 
+  // One proxy hop in front of the API (the platform's load balancer). Without this every
+  // visitor looks like the proxy's address, which would turn a per-visitor limit into a
+  // single shared one and block the second visitor onward.
+  app.set('trust proxy', 1);
+
   const origins = allowedOrigins();
 
   // CORS: an explicit allowlist. An origin that is not on the list gets no CORS grant,

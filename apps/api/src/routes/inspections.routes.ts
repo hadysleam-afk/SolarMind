@@ -1,4 +1,4 @@
-import { Router, Response, NextFunction } from 'express';
+import { Router, Request, Response, NextFunction } from 'express';
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
@@ -7,6 +7,7 @@ import { authenticate } from '../middleware/auth';
 import { requireOrg, requireOrgRole, OrgRequest } from '../middleware/org';
 import { notFound, inspectionScope, panelScope } from '../lib/authorization';
 import { aiService } from '../services/aiService';
+import { rateLimit, clientIp } from '../middleware/rateLimit';
 
 const router = Router();
 
@@ -46,6 +47,75 @@ const upload = multer({
     }
   },
 });
+
+/**
+ * One real model run for a visitor who has not signed in.
+ *
+ * Hady's decision (2026-12-28): the public demo should show the deployed classifier on the
+ * visitor's own photo instead of a fixed sample. Nothing is stored: no inspection, no
+ * prediction row, and the uploaded photo is deleted the moment the answer is back. The cap
+ * is one trial per connection per day, plus a daily ceiling for the shared free AI instance
+ * so a crowd or a script cannot drain it.
+ */
+const trialPerVisitor = rateLimit({
+  name: 'inspection-trial-visitor',
+  windowMs: 24 * 60 * 60 * 1000,
+  max: 1,
+  key: clientIp,
+  message: 'This connection has already used its one free trial. Sign in to run more inspections.',
+});
+
+const trialPerDay = rateLimit({
+  name: 'inspection-trial-day',
+  windowMs: 24 * 60 * 60 * 1000,
+  max: 200,
+  key: () => 'every-visitor',
+  message: 'The free trial is busy today. Sign in to run your own inspections.',
+});
+
+// POST /api/v1/inspections/trial - one real inference, nothing saved
+router.post(
+  '/trial',
+  // Both caps run before the upload, so a refused request never touches the disk.
+  trialPerVisitor,
+  trialPerDay,
+  upload.single('image'),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      if (!req.file) {
+        return res.status(400).json({ success: false, error: 'No image file uploaded' });
+      }
+
+      const prediction = await aiService.predict(req.file.path, 'default');
+
+      return res.json({
+        success: true,
+        data: {
+          prediction: {
+            predictedClass: prediction.predicted_class,
+            confidence: prediction.confidence,
+            probabilities: prediction.probabilities,
+            modelName: prediction.model_name,
+            modelArchitecture: prediction.model_architecture,
+            modelVersion: prediction.model_version,
+            inferenceTimeMs: prediction.inference_time_ms,
+            isMock: prediction.is_mock,
+            status: prediction.status,
+          },
+          trial: { remaining: 0 },
+          saved: false,
+        },
+      });
+    } catch (err) {
+      next(err);
+    } finally {
+      // The photo is the visitor's: it is never kept, stored or served.
+      if (req.file?.path) {
+        fs.unlink(req.file.path, () => undefined);
+      }
+    }
+  }
+);
 
 // POST /api/v1/inspections
 // Uploads image, triggers AI inference, performs physical calculations if sensor values provided, persists record

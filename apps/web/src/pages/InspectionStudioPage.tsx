@@ -74,6 +74,9 @@ export const InspectionStudioPage: React.FC = () => {
   const [result, setResult] = useState<any | null>(draft.result);
   const [resultOffline, setResultOffline] = useState(draft.resultOffline);
   const [resultDemo, setResultDemo] = useState(draft.resultDemo);
+  // A visitor without an account gets one real run of the deployed model; nothing is stored.
+  const [resultTrial, setResultTrial] = useState(draft.resultTrial);
+  const [trialUsed, setTrialUsed] = useState(false);
   // The demo's money figure is only as good as the price the visitor types, so it is editable.
   const [demoPrice, setDemoPrice] = useState('0.05');
   const [demoCurrency, setDemoCurrency] = useState('USD');
@@ -167,6 +170,7 @@ export const InspectionStudioPage: React.FC = () => {
       ambientTemp,
       result,
       resultDemo,
+      resultTrial,
       resultOffline,
     });
   }, [
@@ -181,6 +185,7 @@ export const InspectionStudioPage: React.FC = () => {
     ambientTemp,
     result,
     resultDemo,
+    resultTrial,
     resultOffline,
   ]);
 
@@ -234,10 +239,43 @@ export const InspectionStudioPage: React.FC = () => {
       if (ambientTemp) formData.append('ambientTemp', ambientTemp);
 
       if (isDemo) {
-        // Read-only demo: the answer is a labelled sample and nothing is stored.
-        setResult(api.runDemoInspection());
-        setResultDemo(true);
-        setResultOffline(false);
+        // One real run of the deployed classifier on the visitor's own photo. The server
+        // keeps nothing, so this answer never reaches a history or a report.
+        setTrialUsed(false);
+        try {
+          const trial = await api.runTrialInspection(formData);
+          const p = trial?.prediction || {};
+          setResult({
+            inspection: {
+              id: null,
+              status: 'TRIAL',
+              inspectionDate: new Date().toISOString(),
+              prediction: {
+                predictedClass: p.predictedClass,
+                confidence: p.confidence,
+                probabilities: p.probabilities,
+                modelName: p.modelName,
+                modelArchitecture: p.modelArchitecture,
+                isMock: p.isMock,
+                statusNote: p.status,
+                inferenceTimeMs: p.inferenceTimeMs,
+              },
+              measurement: null,
+            },
+          });
+          setResultDemo(false);
+          setResultTrial(true);
+          setResultOffline(false);
+        } catch (err: any) {
+          setResult(null);
+          setResultDemo(false);
+          setResultTrial(false);
+          if (err?.status === 429) {
+            setTrialUsed(true);
+          } else {
+            setErrorMsg(err?.message || 'The model did not answer. Try again in a moment.');
+          }
+        }
         return;
       }
 
@@ -469,6 +507,18 @@ export const InspectionStudioPage: React.FC = () => {
                 </>
               )}
             </button>
+
+            {/* A visitor gets one real run of the model: say so before they spend it. */}
+            {isDemo && !trialUsed && (
+              <p className="text-[11px] text-slate-400 text-center leading-relaxed">
+                {t('trialHint')}
+              </p>
+            )}
+            {isDemo && trialUsed && (
+              <p className="text-[11px] text-solar-amber text-center leading-relaxed">
+                {t('trialUsedNote')}
+              </p>
+            )}
           </form>
         </div>
 
@@ -528,7 +578,14 @@ export const InspectionStudioPage: React.FC = () => {
                 </div>
               )}
 
-              {resultDemo &&
+              {resultTrial && (
+                <div className="p-3 rounded-xl bg-solar-teal/10 border border-solar-teal/30 text-solar-teal text-[11px] flex items-start gap-2">
+                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{t('trialResultNote')}</span>
+                </div>
+              )}
+
+              {(resultDemo || resultTrial) &&
                 (() => {
                   const cls = result.inspection?.prediction?.predictedClass || 'Dusty';
                   const loss = demoDailyLoss(cls, Number(demoPrice) || 0);

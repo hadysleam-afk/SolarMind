@@ -352,6 +352,29 @@ export const api = {
     };
   },
 
+  /**
+   * One real inference for a visitor without an account.
+   *
+   * The server runs the deployed model and stores nothing, so the answer is shown on the
+   * page and never appears in a history or a report. A 429 means the visitor's one trial
+   * for today is already used; the message says so and the caller shows it as it is.
+   */
+  async runTrialInspection(formData: FormData): Promise<any> {
+    const res = await fetch(`${API_BASE}/inspections/trial`, {
+      method: 'POST',
+      body: formData,
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      const error: any = new Error(
+        json?.error || `The model did not answer (HTTP ${res.status}).`
+      );
+      error.status = res.status;
+      throw error;
+    }
+    return json?.data;
+  },
+
   async submitInspection(formData: FormData): Promise<{ data: any; offline: boolean }> {
     try {
       const res = await fetch(`${API_BASE}/inspections`, {

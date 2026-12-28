@@ -232,11 +232,17 @@ export const translations = {
       "Sites, inspections and reports belong to an account. Sign in and this page shows your own records instead of demo data.",
     sessionChecking: "Checking your session...",
     sessionExpired: "Your session ended. Sign in again to continue.",
-    demoBannerTitle: "Read-only demo: sample data",
+    demoBannerTitle: "Public demo: one real model run",
     demoBannerBody:
-      "This is Hady Sleam's demo of SolarMind. The pages below run on fixed sample data, nothing you do here is saved, and an inspection answer is a labelled sample rather than a model run. Sign in to use your own account.",
+      "This is Hady Sleam's demo of SolarMind. The AI Studio lets you run the deployed classifier once on your own photo: one trial per visitor, and nothing is saved - the photo is deleted as soon as the answer is back. The other pages run on sample data. Sign in to keep your own records.",
     demoResultNote:
       "Read-only demo: this is a fixed sample answer. No model ran and nothing was saved. Sign in to run a real inspection on your own account.",
+    trialResultNote:
+      "Real model run on your own photo. Nothing was saved: no record, no report, and the photo is deleted. One trial per visitor - sign in to run more.",
+    trialUsedNote:
+      "You have used your one free trial on this connection. Sign in to run inspections on your own account and keep the reports.",
+    trialHint:
+      "One free trial per visitor: the deployed model runs on your photo, then the photo is deleted and nothing is saved.",
     demoIdentityNote:
       "The demo identity is Hady Sleam, the developer of SolarMind. It is read-only: nothing is saved until you sign in with an account.",
     landingDemoNote:
@@ -606,11 +612,17 @@ export const translations = {
       "المواقع والفحوصات والتقارير مربوطة بحساب. سجّل دخول والصفحة هتعرض سجلاتك إنت بدل بيانات العرض التجريبي.",
     sessionChecking: "بنراجع الجلسة...",
     sessionExpired: "الجلسة خلصت. سجّل الدخول تاني عشان تكمّل.",
-    demoBannerTitle: "ديمو للقراءة فقط: بيانات تجريبية",
+    demoBannerTitle: "ديمو عام: تجربة واحدة بموديل حقيقي",
     demoBannerBody:
-      "ده ديمو SolarMind بتاع هادي سليم. الصفحات اللي تحت شغالة على بيانات تجريبية ثابتة، ومفيش أي حاجة بتتحفظ، ونتيجة الفحص عيّنة موضوعة مش تشغيل للموديل. سجّل الدخول لو عايز تشتغل على حسابك.",
+      "ده ديمو SolarMind بتاع هادي سليم. استوديو الفحص بيشغّل الموديل المنشور مرة واحدة على صورتك: تجربة واحدة لكل زائر، ومفيش أي حاجة بتتحفظ - الصورة بتتمسح أول ما النتيجة تظهر. باقي الصفحات شغالة على بيانات تجريبية. سجّل الدخول عشان تحفظ سجلاتك.",
     demoResultNote:
       "ديمو للقراءة فقط: دي نتيجة عيّنة ثابتة. الموديل ماشتغلش ومفيش حاجة اتحفظت. سجّل الدخول عشان تعمل فحص حقيقي على حسابك.",
+    trialResultNote:
+      "تشغيل حقيقي للموديل على صورتك. مفيش أي حاجة اتحفظت: لا سجل ولا تقرير، والصورة اتمسحت. تجربة واحدة لكل زائر - سجّل الدخول عشان تعمل فحوصات أكتر.",
+    trialUsedNote:
+      "انت استخدمت التجربة المجانية الوحيدة على الاتصال ده. سجّل الدخول عشان تعمل فحوصات على حسابك وتحفظ التقارير.",
+    trialHint:
+      "تجربة مجانية واحدة لكل زائر: الموديل المنشور بيشتغل على صورتك، وبعدها الصورة بتتمسح ومفيش أي حاجة بتتحفظ.",
     demoIdentityNote:
       "الهوية التجريبية باسم هادي سليم، مطوّر SolarMind. للقراءة فقط: مفيش حاجة بتتحفظ قبل ما تسجّل الدخول بحساب.",
     landingDemoNote:

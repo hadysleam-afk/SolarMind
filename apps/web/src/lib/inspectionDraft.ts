@@ -22,6 +22,7 @@ export interface InspectionDraft {
   ambientTemp: string;
   result: any | null;
   resultDemo: boolean;
+  resultTrial: boolean;
   resultOffline: boolean;
   updatedAt: number | null;
 }
@@ -39,6 +40,7 @@ const EMPTY: InspectionDraft = {
   ambientTemp: '28',
   result: null,
   resultDemo: false,
+  resultTrial: false,
   resultOffline: false,
   updatedAt: null,
 };
@@ -78,6 +80,7 @@ export const setDraftImage = (file: File | null): string | null => {
     fileName: file?.name ?? null,
     result: null,
     resultDemo: false,
+    resultTrial: false,
     resultOffline: false,
   });
   return previewUrl;
