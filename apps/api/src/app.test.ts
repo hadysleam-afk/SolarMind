@@ -1,4 +1,5 @@
 import request from 'supertest';
+import { aiService } from './services/aiService';
 import { createApp } from './app';
 
 describe('SolarMind AI API Server', () => {
@@ -36,10 +37,21 @@ describe('SolarMind AI API Server', () => {
       ambient_temp: 25.0,
       noct: 45.0,
       temp_coefficient: -0.38,
+      rated_power_watts: 400.0,
     };
     const res = await request(app)
       .post('/api/v1/physics/calculate')
       .send(payload);
+
+    // The maths lives in the physics service only, so this endpoint needs it running.
+    // Without it the API says so instead of solving the same equations a second time.
+    const health = await aiService.checkHealth();
+    if (!health.isOnline) {
+      expect(res.status).toBe(503);
+      expect(res.body.success).toBe(false);
+      expect(String(res.body.error)).toContain('physics service is not reachable');
+      return;
+    }
 
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
@@ -47,6 +59,11 @@ describe('SolarMind AI API Server', () => {
     expect(res.body.data.solar_input_power_watts).toBe(2000);
     expect(res.body.data.instantaneous_efficiency_percent).toBe(20);
     expect(res.body.data.is_physically_viable).toBe(true);
+    // 25 °C ambient at 1000 W/m² puts the cells at 56.25 °C, so the measurement carries a
+    // thermal loss, and 400 W of a 400 W module is exactly on its datasheet expectation.
+    expect(res.body.data.cell_temperature_celsius).toBeCloseTo(56.3, 1);
+    expect(res.body.data.thermal_loss_watts).toBeGreaterThan(0);
+    expect(res.body.data.performance_ratio).toBeCloseTo(1.0, 2);
   });
 
   it('POST /api/v1/physics/calculate rejects physically invalid negative inputs', async () => {

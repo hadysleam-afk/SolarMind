@@ -256,43 +256,18 @@ export const api = {
   },
 
   async simulateCurves(params: any): Promise<any> {
-    try {
-      const res = await fetch(`${API_BASE}/physics/simulate-curves`, {
-        method: 'POST',
-        headers: authHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify(params),
-      });
-      if (res.ok) {
-        const json = await res.json();
-        return json.data;
-      }
-    } catch {
-      // Local approximation
+    const res = await fetch(`${API_BASE}/physics/simulate-curves`, {
+      method: 'POST',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(params),
+    });
+    if (!res.ok) {
+      // Same rule as the physics call: the curve is modelled in one place only.
+      const body = await res.json().catch(() => ({}));
+      throw new Error(body?.error || 'The physics service is not reachable right now.');
     }
-
-    const voc = params.v_oc || 48.5;
-    const isc = params.i_sc || 11.2;
-    const irr = params.irradiance || 1000;
-    const gRatio = irr / 1000;
-    const effIsc = isc * gRatio;
-    const points = [];
-    for (let i = 0; i <= 30; i++) {
-      const v = (i / 30) * voc;
-      const cur = Math.max(0, effIsc * (1 - Math.pow(v / voc, 5)));
-      points.push({
-        voltage: Math.round(v * 10) / 10,
-        current: Math.round(cur * 100) / 100,
-        power: Math.round(v * cur * 10) / 10,
-      });
-    }
-    return {
-      v_oc: voc,
-      i_sc: effIsc,
-      p_max: Math.round(params.v_mp * params.i_mp * gRatio * 10) / 10,
-      fill_factor_percent: 78.4,
-      points,
-      is_simulated: true,
-    };
+    const json = await res.json();
+    return json.data;
   },
 
   /**
