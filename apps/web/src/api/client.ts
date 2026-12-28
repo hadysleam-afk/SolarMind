@@ -501,16 +501,32 @@ export const api = {
   },
 
   /** The inspection report as a PDF file, in the requested language. */
-  async getInspectionReportPdfUrl(inspectionId: string, lang: 'ar' | 'en'): Promise<string> {
-    const res = await fetch(`${API_BASE}/reports/inspection/${encodeURIComponent(inspectionId)}/pdf?lang=${lang}`, {
-      headers: authHeaders(),
-    });
+  /**
+   * The report as a PDF file. The browser's own time zone travels with the request so the
+   * paper prints the same clock as the screen, and the filename comes back with the blob so
+   * a blocked popup can still save the file under its real name.
+   */
+  async getInspectionReportPdf(
+    inspectionId: string,
+    lang: 'ar' | 'en'
+  ): Promise<{ url: string; filename: string }> {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    const query = new URLSearchParams({ lang, tz });
+    const res = await fetch(
+      `${API_BASE}/reports/inspection/${encodeURIComponent(inspectionId)}/pdf?${query.toString()}`,
+      { headers: authHeaders() }
+    );
     if (!res.ok) {
       const json = await res.json().catch(() => null);
       throw new Error(json?.error || `Could not build the PDF (HTTP ${res.status})`);
     }
     const blob = await res.blob();
-    return URL.createObjectURL(blob);
+    const disposition = res.headers.get('Content-Disposition') || '';
+    const match = /filename="?([^";]+)"?/i.exec(disposition);
+    return {
+      url: URL.createObjectURL(blob),
+      filename: match ? match[1] : `inspection-${inspectionId.slice(0, 8)}-${lang}.pdf`,
+    };
   },
 
   async getWorkOrders(query: { status?: string; assigneeId?: string; siteId?: string; overdue?: boolean; openOnly?: boolean } = {}): Promise<any> {

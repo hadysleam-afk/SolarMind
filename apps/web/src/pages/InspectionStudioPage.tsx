@@ -55,6 +55,10 @@ export const InspectionStudioPage: React.FC = () => {
   const [current, setCurrent] = useState<string>(draft.current);
   const [irradiance, setIrradiance] = useState<string>(draft.irradiance);
   const [ambientTemp, setAmbientTemp] = useState<string>(draft.ambientTemp);
+  // The field starts on a value the app chose. Until the inspector edits it, whatever is in it
+  // is an assumption, and the report has to be able to say so instead of printing it as a
+  // measurement.
+  const [ambientTouched, setAmbientTouched] = useState<boolean>(false);
 
   // Available Panels
   const [panels, setPanels] = useState<any[]>([]);
@@ -237,6 +241,7 @@ export const InspectionStudioPage: React.FC = () => {
       if (current) formData.append('current', current);
       if (irradiance) formData.append('irradiance', irradiance);
       if (ambientTemp) formData.append('ambientTemp', ambientTemp);
+      formData.append('ambientTempAssumed', ambientTouched ? '0' : '1');
 
       if (isDemo) {
         // One real run of the deployed classifier on the visitor's own photo. The server
@@ -466,7 +471,10 @@ export const InspectionStudioPage: React.FC = () => {
                     type="number"
                     step="0.5"
                     value={ambientTemp}
-                    onChange={e => setAmbientTemp(e.target.value)}
+                    onChange={e => {
+                      setAmbientTemp(e.target.value);
+                      setAmbientTouched(true);
+                    }}
                     dir="ltr"
                     className="w-full mt-1 bg-solar-navy-deep border border-solar-navy-border rounded-lg px-2.5 py-1.5 text-white focus:border-solar-teal text-xs font-mono text-left"
                   />

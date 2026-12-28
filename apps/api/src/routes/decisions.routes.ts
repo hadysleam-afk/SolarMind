@@ -242,7 +242,20 @@ router.get(
       const open = inspections.filter(ins => !isDefectResolved(ins.workOrders));
       const resolvedIssues = inspections.length - open.length;
 
-      const items = open.map(ins => ({
+      // One row per module and fault type. Every inspection writes its own row, so a module
+      // that was looked at twelve times listed the same defect twelve times; the list keeps
+      // the latest inspection for each module and fault, and counts the ones behind it.
+      const byDefect = new Map<string, { inspection: (typeof open)[number]; count: number }>();
+      for (const ins of open) {
+        const key = `${ins.panelId}|${ins.prediction?.predictedClass ?? 'unclassified'}`;
+        const existing = byDefect.get(key);
+        if (existing) existing.count += 1;
+        else byDefect.set(key, { inspection: ins, count: 1 });
+      }
+      const defects = [...byDefect.values()];
+
+      const items = defects.map(({ inspection: ins, count }) => ({
+        inspectionCount: count,
         inspectionId: ins.id,
         predictedClass: ins.prediction?.predictedClass ?? null,
         panelCode: ins.panel.panelCode,
@@ -266,6 +279,8 @@ router.get(
           items: ranked,
           totals: {
             openIssues: ranked.length,
+            // Defects, not inspection rows: twelve visits to one faulty module are one defect.
+            openInspections: open.length,
             resolvedIssues,
             pricedIssues: withPrice,
             unpricedIssues: items.length - withPrice,

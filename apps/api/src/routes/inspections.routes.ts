@@ -8,21 +8,13 @@ import { requireOrg, requireOrgRole, OrgRequest } from '../middleware/org';
 import { notFound, inspectionScope, panelScope } from '../lib/authorization';
 import { aiService } from '../services/aiService';
 import { rateLimit, clientIp } from '../middleware/rateLimit';
+import { UPLOAD_DIR, IMAGE_CONTENT_TYPES } from '../lib/uploads';
 
 const router = Router();
 
-const UPLOAD_DIR = process.env.UPLOAD_DIR || './uploads';
 if (!fs.existsSync(UPLOAD_DIR)) {
   fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 }
-
-const IMAGE_CONTENT_TYPES: Record<string, string> = {
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.png': 'image/png',
-  '.webp': 'image/webp',
-  '.bmp': 'image/bmp',
-};
 
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
@@ -216,6 +208,9 @@ router.post(
       const i = current ? parseFloat(current) : undefined;
       const g = irradiance ? parseFloat(irradiance) : undefined;
       const t = ambientTemp ? parseFloat(ambientTemp) : 25.0;
+      // The studio says whether the field was still the value it pre-filled. An empty field and
+      // an untouched default are both the app's own number, not the inspector's reading.
+      const ambientAssumed = !ambientTemp || req.body.ambientTempAssumed === '1';
 
       if (v !== undefined && i !== undefined && g !== undefined && g > 0) {
         try {
@@ -245,6 +240,7 @@ router.post(
             current: i,
             irradiance: g,
             ambientTemp: t,
+            ambientTempAssumed: ambientAssumed,
             cellTemp: physicsResult.cell_temperature_celsius,
             electricalPower: physicsResult.electrical_power_watts,
             solarInputPower: physicsResult.solar_input_power_watts,

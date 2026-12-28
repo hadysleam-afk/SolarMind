@@ -332,6 +332,8 @@ export interface PriorityInput {
    * capacity into energy: without it a kW-day would be read as 24 kWh of sunlight.
    */
   specificYieldKwhPerKwpPerDay?: number | null;
+  /** Inspections behind this row: every run creates one, so the count is how often it was seen. */
+  inspectionCount?: number;
 }
 
 export interface PriorityItem {
@@ -348,6 +350,7 @@ export interface PriorityItem {
   expectedLoss: number | null;
   currency: string | null;
   rank: number;
+  inspectionCount: number;
 }
 
 /**
@@ -389,6 +392,7 @@ export const rankPriorities = (
       expectedLoss,
       currency: item.currency ?? currency,
       rank: 0,
+      inspectionCount: item.inspectionCount ?? 1,
     };
   });
 

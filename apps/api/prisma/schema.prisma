@@ -194,6 +194,8 @@ model Measurement {
   current           Float // Amps
   irradiance        Float // W/m²
   ambientTemp       Float        @default(25.0) // °C
+  // True when the app filled the ambient temperature in rather than the inspector typing it.
+  ambientTempAssumed Boolean     @default(false)
   cellTemp          Float? // Estimated/measured °C
   electricalPower   Float // Watts
   solarInputPower   Float // Watts

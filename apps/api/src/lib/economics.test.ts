@@ -216,6 +216,14 @@ describe('fault ranking', () => {
     expect(first.currency).toBe('EGP');
   });
 
+  it('carries how many inspections stand behind one defect row', () => {
+    const base = item('a', 'Physical-Damage', 400, 2);
+    const [row] = rankPriorities([{ ...base, inspectionCount: 12 }], 'EGP');
+    expect(row.inspectionCount).toBe(12);
+    const [single] = rankPriorities([base], 'EGP');
+    expect(single.inspectionCount).toBe(1);
+  });
+
   it('puts the bigger expected loss first, not the newest fault', () => {
     const ranked = rankPriorities(
       [item('new', 'Physical-Damage', 400, 2), item('old', 'Electrical-Damage', 400, 30)],

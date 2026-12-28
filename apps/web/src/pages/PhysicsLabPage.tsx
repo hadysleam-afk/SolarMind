@@ -37,7 +37,9 @@ export const PhysicsLabPage: React.FC = () => {
   const [current, setCurrent] = useState<number>(12.8);
   const [irradiance, setIrradiance] = useState<number>(1000.0);
   const [panelArea, setPanelArea] = useState<number>(1.95);
-  const [ambientTemp, setAmbientTemp] = useState<number>(25.0);
+  // 25 °C is the STC reference, not a field temperature: on a real roof the cells sit well above
+  // it, so starting there made the first number on the page look wrong before anyone touched it.
+  const [ambientTemp, setAmbientTemp] = useState<number>(20.0);
   const [noct, setNoct] = useState<number>(45.0);
   const [tempCoeff, setTempCoeff] = useState<number>(-0.38);
   // Datasheet Pmax. Without it the API can still answer, but it cannot say what the module
@@ -447,7 +449,7 @@ export const PhysicsLabPage: React.FC = () => {
                   className={`text-xl font-extrabold font-mono ${
                     result.performance_ratio === null
                       ? 'text-slate-400'
-                      : result.performance_ratio > 1.02
+                      : result.performance_ratio > 1.05
                         ? 'text-rose-400'
                         : result.performance_ratio < 0.9
                           ? 'text-solar-amber'

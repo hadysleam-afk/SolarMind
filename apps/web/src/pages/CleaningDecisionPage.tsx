@@ -172,7 +172,8 @@ export const CleaningDecisionPage: React.FC = () => {
               {soiling.siteLossFraction === null ? '—' : `${(soiling.siteLossFraction * 100).toFixed(1)}%`}
             </p>
             <p className="text-[11px] text-slate-500 mt-1">
-              {soiling.readings} {t('cleaningReadings')} · {soiling.panelsMeasured} {t('cleaningPanels')}
+              {soiling.readings} {soiling.readings === 1 ? t('cleaningReadingsOne') : t('cleaningReadings')} ·{' '}
+              {soiling.panelsMeasured} {soiling.panelsMeasured === 1 ? t('cleaningPanelsOne') : t('cleaningPanels')}
             </p>
             <p className="text-[10px] text-slate-500 mt-1">
               {(soiling as any).isMeasuredSoiling === false ? t('cleaningIndicatorTag') : null}

@@ -24,13 +24,39 @@ export const InspectionReportsPage: React.FC = () => {
   const [pdfBusy, setPdfBusy] = React.useState<string | null>(null);
   const [pdfError, setPdfError] = React.useState<string | null>(null);
 
+  /**
+   * Build the report and hand it to the reader.
+   *
+   * The tab is opened inside the click, before anything is awaited: a window.open after an
+   * await has lost the user gesture, so the browser blocks it and leaves an empty tab. If the
+   * tab is blocked anyway, the file is saved instead, and a failure says so on the page rather
+   * than in a tab that never loads.
+   */
   const openPdf = async (lang: 'ar' | 'en') => {
     setPdfBusy(lang);
     setPdfError(null);
+    const tab = window.open('', '_blank');
+    if (tab) {
+      tab.document.title = 'Building the report…';
+      tab.document.body.innerHTML =
+        '<p style="font-family:system-ui,sans-serif;padding:24px;color:#334155">Building the PDF…</p>';
+    }
     try {
-      const url = await api.getInspectionReportPdfUrl(id || '', lang);
-      window.open(url, '_blank');
+      const { url, filename } = await api.getInspectionReportPdf(id || '', lang);
+      if (tab && !tab.closed) {
+        tab.location.href = url;
+        window.setTimeout(() => URL.revokeObjectURL(url), 120000);
+      } else {
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 120000);
+      }
     } catch (err) {
+      if (tab && !tab.closed) tab.close();
       setPdfError(err instanceof Error ? err.message : 'Could not build the PDF.');
     } finally {
       setPdfBusy(null);
@@ -139,6 +165,14 @@ export const InspectionReportsPage: React.FC = () => {
             >
               <FileText className="w-4 h-4" />
               <span>{pdfBusy === 'en' ? 'Building PDF…' : 'PDF (EN)'}</span>
+            </button>
+            <button
+              onClick={() => openPdf('ar')}
+              disabled={pdfBusy !== null}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-solar-navy-light border border-solar-teal/40 hover:border-solar-teal text-solar-teal text-xs font-bold transition-all disabled:opacity-60"
+            >
+              <FileText className="w-4 h-4" />
+              <span>{pdfBusy === 'ar' ? 'Building PDF…' : 'PDF (AR)'}</span>
             </button>
             <button
               onClick={handlePrint}
@@ -325,9 +359,72 @@ export const InspectionReportsPage: React.FC = () => {
               </div>
               <div className="p-3 rounded-lg bg-solar-navy-deep border border-solar-navy-border print:bg-gray-50 print:border-gray-300">
                 <span className="text-[10px] text-slate-400 print:text-gray-600">Conversion (η)</span>
-                <p className="text-solar-teal print:text-black font-bold text-sm mt-0.5"><span dir="ltr" className="inline-block">{report.physicalTelemetry.conversionEfficiencyPercent}%</span></p>
+                <p
+                  className={`font-bold text-sm mt-0.5 ${
+                    report.physicalTelemetry.efficiencyAboveModule ? 'text-rose-400 print:text-red-700' : 'text-solar-teal print:text-black'
+                  }`}
+                >
+                  <span dir="ltr" className="inline-block">{report.physicalTelemetry.conversionEfficiencyPercent}%</span>
+                </p>
+              </div>
+              <div className="p-3 rounded-lg bg-solar-navy-deep border border-solar-navy-border print:bg-gray-50 print:border-gray-300">
+                <span className="text-[10px] text-slate-400 print:text-gray-600">Ambient (T)</span>
+                <p className="text-white print:text-black font-bold text-sm mt-0.5">
+                  <span dir="ltr" className="inline-block">{report.physicalTelemetry.ambientTempC} °C</span>
+                  {report.physicalTelemetry.ambientTempIsDefault && (
+                    <span className="ms-1 text-[10px] font-sans text-slate-400 print:text-gray-600">(app default)</span>
+                  )}
+                </p>
+              </div>
+              <div className="p-3 rounded-lg bg-solar-navy-deep border border-solar-navy-border print:bg-gray-50 print:border-gray-300">
+                <span className="text-[10px] text-slate-400 print:text-gray-600">Expected (datasheet)</span>
+                <p className="text-white print:text-black font-bold text-sm mt-0.5">
+                  <span dir="ltr" className="inline-block">
+                    {typeof report.physicalTelemetry.expectedPowerWatts === 'number'
+                      ? `${report.physicalTelemetry.expectedPowerWatts} W`
+                      : '—'}
+                  </span>
+                </p>
+              </div>
+              <div className="p-3 rounded-lg bg-solar-navy-deep border border-solar-navy-border print:bg-gray-50 print:border-gray-300">
+                <span className="text-[10px] text-slate-400 print:text-gray-600">Performance ratio</span>
+                <p
+                  className={`font-bold text-sm mt-0.5 ${
+                    report.physicalTelemetry.prAboveRange ? 'text-rose-400 print:text-red-700' : 'text-white print:text-black'
+                  }`}
+                >
+                  <span dir="ltr" className="inline-block">
+                    {typeof report.physicalTelemetry.performanceRatio === 'number'
+                      ? report.physicalTelemetry.performanceRatio.toFixed(3)
+                      : '—'}
+                  </span>
+                </p>
+              </div>
+              <div className="p-3 rounded-lg bg-solar-navy-deep border border-solar-navy-border print:bg-gray-50 print:border-gray-300">
+                <span className="text-[10px] text-slate-400 print:text-gray-600">Module efficiency</span>
+                <p className="text-white print:text-black font-bold text-sm mt-0.5">
+                  <span dir="ltr" className="inline-block">
+                    {typeof report.physicalTelemetry.moduleEfficiencyPercent === 'number'
+                      ? `${report.physicalTelemetry.moduleEfficiencyPercent}%`
+                      : '—'}
+                  </span>
+                </p>
               </div>
             </div>
+
+            {(report.physicalTelemetry.prAboveRange || report.physicalTelemetry.efficiencyAboveModule) && (
+              <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/40 text-rose-200 print:bg-red-50 print:text-red-800 print:border-red-400 text-[11px] leading-relaxed flex items-start gap-2">
+                <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>
+                  These measurements do not agree with this module:{' '}
+                  {report.physicalTelemetry.prAboveRange &&
+                    `measured ${report.physicalTelemetry.electricalPowerWatts} W against ${report.physicalTelemetry.expectedPowerWatts} W expected (ratio ${report.physicalTelemetry.performanceRatio}). `}
+                  {report.physicalTelemetry.efficiencyAboveModule &&
+                    `${report.physicalTelemetry.conversionEfficiencyPercent}% conversion efficiency is above the module's own ${report.physicalTelemetry.moduleEfficiencyPercent}%. `}
+                  One of the inputs is wrong: re-measure before this record supports any warranty claim.
+                </span>
+              </div>
+            )}
           </div>
         )}
 

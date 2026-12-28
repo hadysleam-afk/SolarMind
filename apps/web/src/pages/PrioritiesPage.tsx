@@ -121,7 +121,14 @@ export const PrioritiesPage: React.FC = () => {
                 {items.map((item: any) => (
                   <tr key={item.inspectionId} className={item.rank === 1 ? 'bg-solar-teal/5' : ''}>
                     <td className="px-3 py-3 font-bold text-solar-teal">{item.rank}</td>
-                    <td className="px-3 py-3 font-mono text-white">{item.panelCode}</td>
+                    <td className="px-3 py-3 font-mono text-white">
+                      {item.panelCode}
+                      {item.inspectionCount > 1 && (
+                        <span className="block text-[10px] font-sans text-slate-500">
+                          {item.inspectionCount} inspections
+                        </span>
+                      )}
+                    </td>
                     <td className="px-3 py-3 text-slate-300">{item.siteName}</td>
                     <td className="px-3 py-3">
                       <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-500/15 text-rose-300 whitespace-nowrap">

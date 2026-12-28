@@ -58,6 +58,29 @@ describe('inspection report PDF', () => {
     fs.writeFileSync('/tmp/report-en.pdf', Buffer.from(bytes));
   });
 
+  it('prints the expected power and the ratio, and takes the zone it is given', async () => {
+    const flagged: InspectionReportData = {
+      ...sample,
+      physicalTelemetry: {
+        ...sample.physicalTelemetry,
+        electricalPowerWatts: 540.16,
+        conversionEfficiencyPercent: 27.7,
+        expectedPowerWatts: 387.81,
+        performanceRatio: 1.393,
+        moduleEfficiencyPercent: 22.56,
+        ambientTempIsDefault: true,
+        prAboveRange: true,
+        efficiencyAboveModule: true,
+      },
+    };
+    const plain = await renderInspectionReportPdf(sample, 'en');
+    const withRatio = await renderInspectionReportPdf(flagged, 'en', { timeZone: 'Africa/Cairo' });
+    expect(Buffer.from(withRatio.slice(0, 5)).toString()).toBe('%PDF-');
+    // The warning block and two extra table rows are content the plain report does not carry.
+    expect(withRatio.byteLength).toBeGreaterThan(plain.byteLength);
+    fs.writeFileSync('/tmp/report-en-flagged.pdf', Buffer.from(withRatio));
+  });
+
   // HarfBuzz ships as an ES module and Jest's VM refuses a dynamic import, so the
   // Arabic path is exercised by the live check instead of by this runner.
   const arabicRunnable = typeof (process as any).__jestVmModulesAllowed === 'boolean';

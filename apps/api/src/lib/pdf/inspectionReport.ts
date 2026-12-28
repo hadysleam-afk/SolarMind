@@ -71,6 +71,16 @@ const LABELS = {
     ambient: 'Ambient temperature',
     power: 'Measured power',
     efficiency: 'Conversion efficiency',
+    expected: 'Expected (datasheet)',
+    performanceRatio: 'Performance ratio',
+    moduleEfficiency: 'Module efficiency',
+    cellTemp: 'Cell temperature',
+    photo: 'Inspection photograph',
+    photoMissing: 'The photograph stored with this inspection could not be attached to this file.',
+    ambientDefault: ' (assumed)',
+    ambientNote:
+      'Ambient temperature marked "assumed" was pre-filled by the app and is not necessarily a measurement.',
+    warningTitle: 'These measurements do not agree with this module',
     noTelemetry: 'No electrical measurements were recorded for this inspection.',
     recommendations: 'Recommended actions',
     notes: 'Inspector notes',
@@ -109,6 +119,15 @@ const LABELS = {
     ambient: 'حرارة الجو',
     power: 'القدرة المقاسة',
     efficiency: 'كفاءة التحويل',
+    expected: 'المتوقع (ورقة البيانات)',
+    performanceRatio: 'نسبة الأداء',
+    moduleEfficiency: 'كفاءة اللوح',
+    cellTemp: 'حرارة الخلية',
+    photo: 'صورة الفحص',
+    photoMissing: 'تعذّر إرفاق الصورة المحفوظة مع هذا الفحص.',
+    ambientDefault: ' (افتراضي)',
+    ambientNote: 'حرارة الجو المعلَّمة «افتراضي» قيمة يملأها التطبيق، وليست قياسًا بالضرورة.',
+    warningTitle: 'هذه القياسات لا تتفق مع هذا اللوح',
     noTelemetry: 'لم تُسجَّل قياسات كهربائية مع هذا الفحص.',
     recommendations: 'الإجراءات الموصى بها',
     notes: 'ملاحظات الفاحص',
@@ -375,8 +394,9 @@ const drawParagraph = async (
   }
 };
 
-const sectionTitle = async (ctx: DrawContext, text: string) => {
-  await ensure(ctx, 34);
+/** A section heading, moved to the next page together with the block that follows it. */
+const sectionTitle = async (ctx: DrawContext, text: string, keepWith = 0) => {
+  await ensure(ctx, 34 + keepWith);
   const y = ctx.y;
   await drawLine(ctx, text, { x: edgeOf(ctx), y, size: 10.5, color: COLORS.accent, bold: true });
   ctx.page.drawLine({
@@ -389,14 +409,16 @@ const sectionTitle = async (ctx: DrawContext, text: string) => {
 };
 
 /** One row of label/value pairs: the first pair at the near margin, the second across. */
-const kvRow = async (ctx: DrawContext, pairs: [string, string][]) => {
-  const rowHeight = ctx.lang === 'ar' ? 34 : 30;
+const rowHeightFor = (ctx: DrawContext) => (ctx.lang === 'ar' ? 34 : 30);
+
+const kvRow = async (ctx: DrawContext, pairs: [string, string, any?][]) => {
+  const rowHeight = rowHeightFor(ctx);
   await ensure(ctx, rowHeight);
   const colWidth = CONTENT_WIDTH / 2;
   const y = ctx.y;
 
   for (let column = 0; column < pairs.length; column++) {
-    const [label, value] = pairs[column];
+    const [label, value, color] = pairs[column];
     // Each column keeps its label directly above its own value, anchored to the same
     // margin, so a value can never be read against the other column's label.
     const anchorX = column === 0 ? edgeOf(ctx) : ctx.lang === 'ar' ? MARGIN : PAGE.width - MARGIN;
@@ -408,6 +430,7 @@ const kvRow = async (ctx: DrawContext, pairs: [string, string][]) => {
       size: 10.5,
       maxWidth: colWidth - 10,
       bold: true,
+      color,
       align,
     });
   }
@@ -465,6 +488,8 @@ export interface InspectionReportData {
     isMockMode: boolean;
   };
   physicalTelemetry: any | null;
+  imagePath?: string | null;
+  imageFilename?: string | null;
   recommendations: string[];
   recommendationsAr?: string[];
   notes: string;
@@ -472,7 +497,7 @@ export interface InspectionReportData {
   disclaimer: string;
 }
 
-const fmtDate = (iso: string, lang: ReportLang) => {
+const fmtDate = (iso: string, lang: ReportLang, timeZone?: string) => {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
   return d.toLocaleString(lang === 'ar' ? 'ar-EG' : 'en-GB', {
@@ -481,17 +506,29 @@ const fmtDate = (iso: string, lang: ReportLang) => {
     day: '2-digit',
     hour: '2-digit',
     minute: '2-digit',
+    hour12: false,
+    // The screen shows the inspector's local time; the paper has to show the same one.
+    ...(timeZone ? { timeZone } : {}),
   });
 };
 
 const fmtNumber = (value: number, digits = 2) =>
   Number.isFinite(value) ? value.toLocaleString('en-US', { maximumFractionDigits: digits }) : '—';
 
+export interface RenderOptions {
+  /** IANA zone the inspector's screen is showing; the paper prints the same clock. */
+  timeZone?: string;
+  /** The inspection photo, already read from the upload directory. */
+  image?: { data: Uint8Array; mime: string } | null;
+}
+
 export const renderInspectionReportPdf = async (
   report: InspectionReportData,
-  lang: ReportLang = 'en'
+  lang: ReportLang = 'en',
+  options: RenderOptions = {}
 ): Promise<Uint8Array> => {
   const L = LABELS[lang];
+  const timeZone = options.timeZone;
   const pdf = await PDFDocument.create();
   const font = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
@@ -525,7 +562,7 @@ export const renderInspectionReportPdf = async (
   ctx.y -= 14;
   await drawLine(ctx, `${L.reportId}: ${report.reportId}`, { x: edgeOf(ctx), y: ctx.y, size: 9, color: COLORS.muted });
   ctx.y -= 12;
-  await drawLine(ctx, `${L.generated}: ${fmtDate(report.generatedAt, lang)}`, {
+  await drawLine(ctx, `${L.generated}: ${fmtDate(report.generatedAt, lang, timeZone)}`, {
     x: edgeOf(ctx),
     y: ctx.y,
     size: 9,
@@ -554,14 +591,14 @@ export const renderInspectionReportPdf = async (
     [L.area, `${fmtNumber(report.panel.surfaceAreaM2)} m²`],
   ]);
   await kvRow(ctx, [
-    [L.inspected, fmtDate(report.inspectionDate, lang)],
+    [L.inspected, fmtDate(report.inspectionDate, lang, timeZone)],
     [L.inspector, report.inspector],
   ]);
   ctx.y -= 10;
 
   // ---- classifier result
   await sectionTitle(ctx, L.result);
-  const boxHeight = lang === 'ar' ? 96 : 74;
+  const boxHeight = lang === 'ar' ? 112 : 92;
   await ensure(ctx, boxHeight + 16);
   const boxTop = ctx.y + 4;
   ctx.page.drawRectangle({
@@ -591,32 +628,73 @@ export const renderInspectionReportPdf = async (
     size: 17,
     bold: true,
   });
-  await drawLine(ctx, L.modelVersion, { x: lang === 'ar' ? rightX : leftX, y: boxTop - 58, size: 8, color: COLORS.muted });
-  // The model name can be long; it is fitted to the space before the runtime label so the
-  // two never print on top of each other.
-  const modelX = lang === 'ar' ? rightX : leftX;
-  // Arabic glyphs (final yeh, for one) paint a little past their advance width, so the
-  // Arabic line keeps a wider gutter than the Latin one.
-  const modelRoom = Math.abs(confX - modelX) - (lang === 'ar' ? 52 : 16);
-  await drawFitted(ctx, report.aiInspection.modelName, {
-    x: modelX,
-    y: boxTop - 69,
+  // The runtime label sits on the far side of the same line as its own label, so it can never
+  // run into the model name. The name itself gets a full-width line: a MobileNet version
+  // string does not fit in a half column, and truncating it made the record unverifiable.
+  await drawLine(ctx, L.modelVersion, {
+    x: lang === 'ar' ? rightX : leftX,
+    y: boxTop - 58,
     size: 8,
-    maxWidth: modelRoom,
-    color: COLORS.ink,
+    color: COLORS.muted,
   });
   await drawLine(ctx, report.aiInspection.isMockMode ? L.mock : L.real, {
-    x: confX,
-    y: boxTop - 69,
+    x: lang === 'ar' ? leftX : rightX,
+    y: boxTop - 58,
     size: 8,
     color: report.aiInspection.isMockMode ? COLORS.warn : COLORS.accent,
     bold: true,
+    align: lang === 'ar' ? 'left' : 'right',
+  });
+  await drawFitted(ctx, report.aiInspection.modelName, {
+    x: lang === 'ar' ? rightX : leftX,
+    y: boxTop - 72,
+    size: 9,
+    maxWidth: CONTENT_WIDTH - 24,
+    color: COLORS.ink,
   });
   ctx.y = boxTop - boxHeight - 22;
 
+  // ---- the photograph. A field record without the image cannot support a warranty claim.
+  const photo = options.image;
+  if (photo) {
+    try {
+      const embedded =
+        photo.mime === 'image/png' ? await pdf.embedPng(photo.data) : await pdf.embedJpg(photo.data);
+      // The photo takes the space that is left on this page rather than pushing a page of its
+      // own: a heading at the foot of one page with its picture at the top of the next is the
+      // same broken block, and a nearly blank page is worse than a smaller photograph.
+      const room = ctx.y - FOOTER.limit - 34 - 16;
+      const maxHeight = Math.min(230, Math.max(130, room));
+      const scale = Math.min(CONTENT_WIDTH / embedded.width, maxHeight / embedded.height);
+      const width = embedded.width * scale;
+      const height = embedded.height * scale;
+      await sectionTitle(ctx, L.photo, height + 12);
+      await ensure(ctx, height + 10);
+      const x = MARGIN + (CONTENT_WIDTH - width) / 2;
+      ctx.page.drawImage(embedded, { x, y: ctx.y - height, width, height });
+      ctx.page.drawRectangle({
+        x,
+        y: ctx.y - height,
+        width,
+        height,
+        borderColor: COLORS.line,
+        borderWidth: 0.6,
+      });
+      ctx.y -= height + 16;
+    } catch {
+      await ensure(ctx, 20);
+      await drawLine(ctx, L.photoMissing, { x: edgeOf(ctx), y: ctx.y, size: 9, color: COLORS.muted });
+      ctx.y -= 22;
+    }
+  } else if (report.imagePath) {
+    await sectionTitle(ctx, L.photo);
+    await drawParagraph(ctx, L.photoMissing, { size: 9, color: COLORS.muted });
+    ctx.y -= 8;
+  }
+
   // ---- probabilities
-  await sectionTitle(ctx, L.probabilities);
   const entries = Object.entries(report.aiInspection.probabilities || {});
+  await sectionTitle(ctx, L.probabilities, entries.length * 16 + 6);
   for (const [name, value] of entries) {
     await ensure(ctx, 18);
     const fraction = Number(value) || 0;
@@ -637,42 +715,137 @@ export const renderInspectionReportPdf = async (
   }
   ctx.y -= 12;
 
-  // ---- telemetry
-  await sectionTitle(ctx, L.telemetry);
+  // ---- telemetry. The whole table is measured first and moved as one block: a table whose
+  // first rows sit on one page and its totals on the next cannot be read.
   const t = report.physicalTelemetry;
   if (t) {
-    await kvRow(ctx, [
-      [L.voltage, `${fmtNumber(t.voltageVolts)} V`],
-      [L.current, `${fmtNumber(t.currentAmperes)} A`],
-    ]);
-    await kvRow(ctx, [
-      [L.irradiance, `${fmtNumber(t.irradianceWm2, 0)} W/m²`],
-      [L.ambient, `${fmtNumber(t.ambientTempC, 1)} °C`],
-    ]);
-    await kvRow(ctx, [
-      [L.power, `${fmtNumber(t.electricalPowerWatts, 0)} W`],
-      [L.efficiency, `${fmtNumber(t.conversionEfficiencyPercent, 2)} %`],
-    ]);
+    const hasExpected = typeof t.expectedPowerWatts === 'number';
+    const rows: [string, string, any?][][] = [
+      [
+        [L.voltage, `${fmtNumber(t.voltageVolts)} V`],
+        [L.current, `${fmtNumber(t.currentAmperes)} A`],
+      ],
+      [
+        [L.irradiance, `${fmtNumber(t.irradianceWm2, 0)} W/m²`],
+        [L.ambient, `${fmtNumber(t.ambientTempC, 1)} °C${t.ambientTempIsDefault ? L.ambientDefault : ''}`],
+      ],
+      [
+        [L.power, `${fmtNumber(t.electricalPowerWatts, 0)} W`],
+        [L.efficiency, `${fmtNumber(t.conversionEfficiencyPercent, 2)} %`, t.efficiencyAboveModule ? COLORS.warn : undefined],
+      ],
+    ];
+    if (hasExpected) {
+      rows.push([
+        [L.expected, `${fmtNumber(t.expectedPowerWatts, 1)} W`],
+        [
+          L.performanceRatio,
+          typeof t.performanceRatio === 'number' ? t.performanceRatio.toFixed(3) : '—',
+          t.prAboveRange ? COLORS.warn : undefined,
+        ],
+      ]);
+    }
+    if (typeof t.moduleEfficiencyPercent === 'number') {
+      rows.push([
+        [L.moduleEfficiency, `${fmtNumber(t.moduleEfficiencyPercent, 2)} %`],
+        [L.cellTemp, typeof t.cellTempUsedC === 'number' ? `${fmtNumber(t.cellTempUsedC, 1)} °C` : '—'],
+      ]);
+    }
+
+    const tableHeight = rows.length * rowHeightFor(ctx) + 6;
+    await sectionTitle(ctx, L.telemetry, tableHeight);
+    for (const row of rows) await kvRow(ctx, row);
     ctx.y -= 8;
+
+    // A ratio above 1.05 or an efficiency above the module's own means the inputs, not the
+    // module, are wrong. Say so in the record instead of printing the pair as fact.
+    if (t.prAboveRange || t.efficiencyAboveModule) {
+      const parts: string[] = [];
+      if (t.prAboveRange && typeof t.performanceRatio === 'number') {
+        parts.push(
+          lang === 'ar'
+            ? `القدرة المقاسة ${fmtNumber(t.electricalPowerWatts, 0)} واط مقابل ${fmtNumber(
+                t.expectedPowerWatts,
+                1
+              )} واط متوقعة عند نفس الظروف (النسبة ${t.performanceRatio.toFixed(3)}).`
+            : `Measured ${fmtNumber(t.electricalPowerWatts, 0)} W against ${fmtNumber(
+                t.expectedPowerWatts,
+                1
+              )} W expected at these conditions (ratio ${t.performanceRatio.toFixed(3)}).`
+        );
+      }
+      if (t.efficiencyAboveModule && typeof t.moduleEfficiencyPercent === 'number') {
+        parts.push(
+          lang === 'ar'
+            ? `الكفاءة المحسوبة ${fmtNumber(t.conversionEfficiencyPercent, 2)}% أعلى من كفاءة اللوح ${fmtNumber(
+                t.moduleEfficiencyPercent,
+                2
+              )}%.`
+            : `The computed ${fmtNumber(t.conversionEfficiencyPercent, 2)}% conversion efficiency is above the module's own ${fmtNumber(
+                t.moduleEfficiencyPercent,
+                2
+              )}%.`
+        );
+      }
+      const closing =
+        lang === 'ar'
+          ? 'أحد المدخلات غير صحيح: أعد القياس قبل الاعتماد على هذا السجل في أي مطالبة ضمان.'
+          : 'One of the inputs is wrong: re-measure before this record supports any warranty claim.';
+      const warning = `${L.warningTitle}. ${parts.join(' ')} ${closing}`;
+      const lines = await wrapForContext(ctx, warning, 9, CONTENT_WIDTH - 20);
+      const boxH = lines.length * (9 + 9 * 0.55) + 14;
+      await ensure(ctx, boxH);
+      const top = ctx.y;
+      ctx.page.drawRectangle({
+        x: MARGIN,
+        y: top - boxH,
+        width: CONTENT_WIDTH,
+        height: boxH,
+        color: rgb(0.99, 0.95, 0.95),
+        borderColor: COLORS.warn,
+        borderWidth: 0.7,
+      });
+      let wy = top - 12;
+      for (const line of lines) {
+        await drawLine(ctx, line, { x: edgeOf(ctx), y: wy, size: 9, color: COLORS.warn });
+        wy -= 9 + 9 * 0.55;
+      }
+      ctx.y = top - boxH - 10;
+    }
+
+    if (t.ambientTempIsDefault) {
+      await drawParagraph(ctx, L.ambientNote, { size: 8, color: COLORS.muted });
+      ctx.y -= 4;
+    }
   } else {
     await ensure(ctx, 20);
     await drawLine(ctx, L.noTelemetry, { x: edgeOf(ctx), y: ctx.y, size: 9.5, color: COLORS.muted });
     ctx.y -= 24;
   }
 
-  // ---- recommendations
+  // ---- recommendations. The heading travels with its first item, and the list moves to a
+  // fresh page whole when it fits there: two actions orphaned under no heading are not a
+  // section, and a page holding them alone is not a page.
   const recommendationLines = lang === 'ar' && report.recommendationsAr?.length ? report.recommendationsAr : report.recommendations;
   if (recommendationLines.length > 0) {
-    await sectionTitle(ctx, L.recommendations);
+    const size = 9.5;
+    const heights: number[] = [];
     for (const line of recommendationLines) {
-      await drawParagraph(ctx, `• ${line}`, { size: 9.5, maxWidth: CONTENT_WIDTH - 8 });
+      const wrapped = await wrapForContext(ctx, `• ${line}`, size, CONTENT_WIDTH - 8);
+      heights.push(wrapped.length * (size + size * 0.55) + 6);
+    }
+    const total = heights.reduce((sum, h) => sum + h, 0);
+    const pageBody = TOP - FOOTER.limit;
+    if (total + 34 > ctx.y - FOOTER.limit && total + 34 <= pageBody) await startPage(ctx);
+    await sectionTitle(ctx, L.recommendations, Math.min(total, heights[0] + 6));
+    for (const line of recommendationLines) {
+      await drawParagraph(ctx, `• ${line}`, { size, maxWidth: CONTENT_WIDTH - 8 });
       ctx.y -= 6;
     }
   }
 
   if (report.notes) {
     ctx.y -= 4;
-    await sectionTitle(ctx, L.notes);
+    await sectionTitle(ctx, L.notes, 40);
     const notes = lang === 'ar' && report.notesAr ? report.notesAr : report.notes;
     await drawParagraph(ctx, notes, { size: 9.5 });
   }
