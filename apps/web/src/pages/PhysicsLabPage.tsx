@@ -12,6 +12,7 @@ import {
   CheckCircle2,
   RefreshCw,
   Camera,
+  Layers,
 } from 'lucide-react';
 import {
   LineChart,
@@ -35,15 +36,37 @@ export const PhysicsLabPage: React.FC = () => {
   const [voltage, setVoltage] = useState<number>(41.2);
   const [current, setCurrent] = useState<number>(12.8);
   const [irradiance, setIrradiance] = useState<number>(1000.0);
-  const [panelArea, setPanelArea] = useState<number>(2.58);
-  const [ambientTemp, setAmbientTemp] = useState<number>(30.0);
+  const [panelArea, setPanelArea] = useState<number>(1.95);
+  const [ambientTemp, setAmbientTemp] = useState<number>(25.0);
   const [noct, setNoct] = useState<number>(45.0);
   const [tempCoeff, setTempCoeff] = useState<number>(-0.38);
+
+  // The module whose data sheet the calculation runs on. An inspection runs on exactly the
+  // same values (surface area, temperature coefficient), so the two screens agree.
+  const [panels, setPanels] = useState<any[]>([]);
+  const [panelId, setPanelId] = useState<string>('');
 
   // Results & Curves
   const [result, setResult] = useState<PhysicsResult | null>(null);
   const [curveData, setCurveData] = useState<any | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [calculating, setCalculating] = useState(false);
+
+  const selectedPanel = panels.find((p: any) => p.id === panelId) || null;
+
+  /** Take the module's own data sheet values: area for the efficiency, γ for the derating. */
+  const applyModule = (panel: any) => {
+    if (!panel) return;
+    if (typeof panel.surfaceAreaM2 === 'number') setPanelArea(panel.surfaceAreaM2);
+    if (typeof panel.tempCoeffPmax === 'number') setTempCoeff(panel.tempCoeffPmax);
+  };
+
+  /** The operating point the module sits at on a clean day, used when nothing is handed over. */
+  const applyModuleOperatingPoint = (panel: any) => {
+    if (!panel) return;
+    if (typeof panel.ratedVmp === 'number') setVoltage(panel.ratedVmp);
+    if (typeof panel.ratedImp === 'number') setCurrent(panel.ratedImp);
+  };
 
   const calculatePhysics = async () => {
     setErrorMsg(null);
@@ -56,6 +79,7 @@ export const PhysicsLabPage: React.FC = () => {
       return;
     }
 
+    setCalculating(true);
     try {
       const res = await api.calculatePhysics({
         voltage,
@@ -68,37 +92,74 @@ export const PhysicsLabPage: React.FC = () => {
       });
       setResult(res);
 
-      // Also simulate parametric I-V / P-V curve for this irradiance
+      // The curve belongs to the same module: its own open-circuit voltage and short-circuit
+      // current, not a made-up pair that would disagree with the efficiency above.
       const curves = await api.simulateCurves({
-        v_oc: 49.5,
-        i_sc: 13.8,
-        v_mp: voltage || 41.2,
-        i_mp: current || 12.8,
+        v_oc: selectedPanel?.ratedVoc || 49.5,
+        i_sc: selectedPanel?.ratedIsc || 13.8,
+        v_mp: selectedPanel?.ratedVmp || voltage || 41.2,
+        i_mp: selectedPanel?.ratedImp || current || 12.8,
         irradiance,
       });
       setCurveData(curves);
     } catch (err: any) {
       setErrorMsg(err.message || 'Physics computation failed');
+    } finally {
+      setCalculating(false);
     }
   };
 
+  // Open on the module an inspection would use, unless the link already carries readings.
   useEffect(() => {
-    calculatePhysics();
-  }, [voltage, current, irradiance, panelArea, ambientTemp, noct, tempCoeff]);
-
-  // Accept readings handed over from the inspection studio or a stored report.
-  useEffect(() => {
-    const v = parseFloat(searchParams.get('voltage') || '');
-    const i = parseFloat(searchParams.get('current') || '');
-    const g = parseFloat(searchParams.get('irradiance') || '');
-    const amb = parseFloat(searchParams.get('ambient') || '');
-    const area = parseFloat(searchParams.get('area') || '');
+    const fromUrl = (key: string) => {
+      const raw = searchParams.get(key);
+      if (raw === null) return NaN;
+      const value = parseFloat(raw);
+      return Number.isNaN(value) ? NaN : value;
+    };
+    const v = fromUrl('voltage');
+    const i = fromUrl('current');
+    const g = fromUrl('irradiance');
+    const amb = fromUrl('ambient');
+    const area = fromUrl('area');
+    const n = fromUrl('noct');
+    const coeff = fromUrl('coeff');
     if (!Number.isNaN(v)) setVoltage(v);
     if (!Number.isNaN(i)) setCurrent(i);
     if (!Number.isNaN(g)) setIrradiance(g);
     if (!Number.isNaN(amb)) setAmbientTemp(amb);
     if (!Number.isNaN(area)) setPanelArea(area);
-  }, [searchParams]);
+    if (!Number.isNaN(n)) setNoct(n);
+    if (!Number.isNaN(coeff)) setTempCoeff(coeff);
+
+    const requestedPanel = searchParams.get('panelId');
+    api.getPanels().then(data => {
+      setPanels(data);
+      const chosen =
+        requestedPanel && data.some((p: any) => p.id === requestedPanel)
+          ? requestedPanel
+          : data[0]?.id || '';
+      setPanelId(chosen);
+      // Explicit values from the link win; otherwise the module's data sheet is the start,
+      // exactly as the studio starts an inspection.
+      if (!Number.isNaN(area) || !Number.isNaN(coeff)) return;
+      const panel = data.find((p: any) => p.id === chosen);
+      applyModule(panel);
+      if (Number.isNaN(v) && Number.isNaN(i)) applyModuleOperatingPoint(panel);
+    });
+    // One-shot: the link is read once, then the sliders own the state.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Recalculate once the slider settles. Dragging used to fire a request per pixel, which
+  // hammered the free AI service and left the numbers flickering.
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      calculatePhysics();
+    }, 300);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [voltage, current, irradiance, panelArea, ambientTemp, noct, tempCoeff]);
 
   return (
     <div className="space-y-8">
@@ -111,7 +172,9 @@ export const PhysicsLabPage: React.FC = () => {
           <p className="text-sm text-slate-400 mt-1 max-w-3xl">{t('physicsSubtitle')}</p>
         </div>
         <Link
-          to={`/studio?voltage=${voltage}&current=${current}&irradiance=${irradiance}&ambient=${ambientTemp}`}
+          to={`/studio?voltage=${voltage}&current=${current}&irradiance=${irradiance}&ambient=${ambientTemp}${
+            panelId ? `&panelId=${panelId}` : ''
+          }`}
           className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-solar-teal hover:bg-solar-teal-hover text-white text-xs font-bold shadow-glow transition-all shrink-0"
         >
           <Camera className="w-3.5 h-3.5" />
@@ -155,7 +218,43 @@ export const PhysicsLabPage: React.FC = () => {
               <Calculator className="w-4 h-4 text-solar-teal" />
               <span>{t('calcInputs')}</span>
             </h3>
-            <span className="text-[10px] text-solar-teal font-mono">Live Recalculation</span>
+            <span
+              className={`text-[10px] font-mono whitespace-nowrap shrink-0 ${
+                calculating ? 'text-solar-amber' : 'text-solar-teal'
+              }`}
+            >
+              {calculating ? t('recalculating') : t('liveRecalc')}
+            </span>
+          </div>
+
+          {/* Which module the numbers belong to. The studio and the report use the same one. */}
+          <div className="space-y-1.5 pb-4 border-b border-solar-navy-border/60">
+            <label className="text-[11px] font-semibold text-slate-400 flex items-center gap-1.5">
+              <Layers className="w-3.5 h-3.5 text-solar-teal" />
+              <span>{t('moduleLabel')}</span>
+            </label>
+            <select
+              value={panelId}
+              onChange={e => {
+                setPanelId(e.target.value);
+                applyModule(panels.find((p: any) => p.id === e.target.value));
+              }}
+              className="w-full bg-solar-navy-deep border border-solar-navy-border rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-solar-teal"
+            >
+              {panels.length === 0 && <option value="">{t('moduleNone')}</option>}
+              {panels.map((p: any) => (
+                <option key={p.id} value={p.id}>
+                  {p.panelCode} — {p.manufacturer}
+                  {p.ratedPowerWatts ? ` · ${p.ratedPowerWatts} W` : ''}
+                </option>
+              ))}
+            </select>
+            {selectedPanel && typeof selectedPanel.surfaceAreaM2 === 'number' && (
+              <p className="text-[10px] text-slate-500 leading-relaxed" dir="ltr">
+                {t('moduleParamsNote')}: {selectedPanel.surfaceAreaM2} m²
+                {typeof selectedPanel.tempCoeffPmax === 'number' ? ` · γ ${selectedPanel.tempCoeffPmax} %/°C` : ''}
+              </p>
+            )}
           </div>
 
           <div className="space-y-4 text-xs">

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
   ClipboardList,
@@ -19,17 +19,22 @@ import {
   Users,
   Droplets,
   ListOrdered,
-  Sparkles,
+  ChevronDown,
 } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { useAuth } from '../../context/AuthContext';
 
 export const Navbar: React.FC = () => {
-  const { t, locale, toggleLocale, isRtl } = useLanguage();
+  const { t, locale, toggleLocale } = useLanguage();
   const { user, token, isDemo } = useAuth();
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [serviceOnline, setServiceOnline] = useState<boolean>(true);
+  // How far down the page we are, and how far through it: the thin line at the bottom edge
+  // of the header and the turning sun both read from this.
+  const [scroll, setScroll] = useState({ y: 0, progress: 0 });
+  const moreRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     // Health probe to API
@@ -40,6 +45,48 @@ export const Navbar: React.FC = () => {
       })
       .catch(() => setServiceOnline(false));
   }, []);
+
+  useEffect(() => {
+    let frame = 0;
+    const read = () => {
+      frame = 0;
+      const doc = document.documentElement;
+      const max = doc.scrollHeight - window.innerHeight;
+      const y = window.scrollY || doc.scrollTop || 0;
+      setScroll({ y, progress: max > 0 ? Math.min(1, Math.max(0, y / max)) : 0 });
+    };
+    const onScroll = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(read);
+    };
+    read();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+    };
+  }, []);
+
+  // A section change or a click anywhere else closes the "more" menu.
+  useEffect(() => {
+    setMoreOpen(false);
+    setMobileMenuOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onClick = (event: MouseEvent) => {
+      if (moreRef.current && !moreRef.current.contains(event.target as Node)) {
+        setMoreOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onClick);
+    return () => document.removeEventListener('mousedown', onClick);
+  }, [moreOpen]);
+
+  const scrolled = scroll.y > 8;
 
   const navLinks = [
     { to: '/dashboard', label: t('navOverview'), icon: LayoutDashboard },
@@ -56,15 +103,39 @@ export const Navbar: React.FC = () => {
     { to: '/settings', label: t('navSettings'), icon: Settings },
   ];
 
+  // The first seven fit on a laptop beside the account block. The rest live under "More"
+  // until the window is wide enough (2xl) to show them all in one row.
+  const primaryLinks = navLinks.slice(0, 7);
+  const secondaryLinks = navLinks.slice(7);
+
+  const isActive = (to: string) =>
+    location.pathname === to || location.pathname.startsWith(`${to}/`);
+  const secondaryActive = secondaryLinks.some(link => isActive(link.to));
+
+  const linkClass = (active: boolean) =>
+    `flex items-center gap-1.5 px-2 2xl:px-3 py-1.5 rounded-lg text-[11px] 2xl:text-xs font-semibold whitespace-nowrap transition-all ${
+      active
+        ? 'bg-solar-teal/15 text-solar-teal border border-solar-teal/30'
+        : 'text-slate-300 hover:text-white hover:bg-solar-navy-light/60'
+    }`;
+
   return (
-    <header className="sticky top-0 z-50 bg-solar-navy-deep/90 backdrop-blur-md border-b border-solar-navy-border">
+    <header
+      className={`sticky top-0 z-50 bg-solar-navy-deep/90 backdrop-blur-md border-b border-solar-navy-border transition-shadow duration-300 motion-reduce:transition-none ${
+        scrolled ? 'shadow-[0_10px_30px_-18px_rgba(0,0,0,0.95)]' : 'shadow-none'
+      }`}
+    >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16">
+        <div className="flex items-center justify-between h-16 gap-3">
           {/* Logo */}
-          <Link to="/" className="flex items-center gap-3 group">
+          <Link to="/" className="flex items-center gap-3 group shrink-0">
             <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-solar-teal to-solar-amber flex items-center justify-center p-0.5 shadow-glow group-hover:scale-105 transition-transform">
               <div className="w-full h-full bg-solar-navy rounded-[10px] flex items-center justify-center">
-                <Sun className="w-5 h-5 text-solar-teal animate-spin-slow" />
+                {/* The wheel turns as the page is scrolled, so the bar is never standing still. */}
+                <Sun
+                  className="w-5 h-5 text-solar-teal transition-transform duration-200 ease-out motion-reduce:transition-none"
+                  style={{ transform: `rotate(${Math.round(scroll.y * 0.4)}deg)` }}
+                />
               </div>
             </div>
             <div>
@@ -76,37 +147,88 @@ export const Navbar: React.FC = () => {
                   AI
                 </span>
               </div>
-              <p className="text-[10px] text-slate-400 hidden xl:block font-medium">
+              <p className="text-[10px] text-slate-400 hidden xl:block font-medium whitespace-nowrap">
                 Physics & Vision Platform
               </p>
             </div>
           </Link>
 
           {/* Desktop Navigation */}
-          <nav className="hidden lg:flex items-center gap-0.5 xl:gap-1 overflow-x-auto">
-            {navLinks.map(link => {
+          <nav className="hidden xl:flex items-center gap-0.5 2xl:gap-1 min-w-0">
+            {primaryLinks.map(link => {
               const Icon = link.icon;
-              const isActive =
-                location.pathname === link.to || location.pathname.startsWith(`${link.to}/`);
+              return (
+                <Link key={link.to} to={link.to} className={linkClass(isActive(link.to))}>
+                  <Icon className="hidden 2xl:block w-3.5 h-3.5" />
+                  <span>{link.label}</span>
+                </Link>
+              );
+            })}
+
+            {secondaryLinks.map(link => {
+              const Icon = link.icon;
               return (
                 <Link
                   key={link.to}
                   to={link.to}
-                  className={`flex items-center gap-1.5 px-2 xl:px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${
-                    isActive
-                      ? 'bg-solar-teal/15 text-solar-teal border border-solar-teal/30'
-                      : 'text-slate-300 hover:text-white hover:bg-solar-navy-light/60'
-                  }`}
+                  className={`hidden 2xl:flex ${linkClass(isActive(link.to))}`}
                 >
                   <Icon className="w-3.5 h-3.5" />
                   <span>{link.label}</span>
                 </Link>
               );
             })}
+
+            {/* Everything above, on a narrower screen, in one quiet menu. */}
+            <div className="relative 2xl:hidden" ref={moreRef}>
+              <button
+                type="button"
+                onClick={() => setMoreOpen(open => !open)}
+                aria-expanded={moreOpen}
+                aria-haspopup="menu"
+                className={`flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-all ${
+                  moreOpen || secondaryActive
+                    ? 'bg-solar-teal/15 text-solar-teal border border-solar-teal/30'
+                    : 'text-slate-300 hover:text-white hover:bg-solar-navy-light/60 border border-transparent'
+                }`}
+              >
+                <span>{t('navMore')}</span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 transition-transform duration-200 motion-reduce:transition-none ${
+                    moreOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+              {moreOpen && (
+                <div
+                  role="menu"
+                  className="absolute end-0 mt-2 z-50 w-48 rounded-xl border border-solar-navy-border bg-solar-navy-deep shadow-2xl p-1.5 space-y-0.5"
+                >
+                  {secondaryLinks.map(link => {
+                    const Icon = link.icon;
+                    return (
+                      <Link
+                        key={link.to}
+                        to={link.to}
+                        role="menuitem"
+                        className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                          isActive(link.to)
+                            ? 'bg-solar-teal/15 text-solar-teal'
+                            : 'text-slate-300 hover:text-white hover:bg-solar-navy-light/60'
+                        }`}
+                      >
+                        <Icon className="w-3.5 h-3.5" />
+                        <span>{link.label}</span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </nav>
 
           {/* Right Action Icons */}
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2.5 shrink-0">
             {/* System Status Pill */}
             <div
               className={`hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${
@@ -134,7 +256,7 @@ export const Navbar: React.FC = () => {
             {!token && (
               <Link
                 to="/settings"
-                className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold text-solar-teal bg-solar-teal/10 hover:bg-solar-teal/20 border border-solar-teal/30 transition-all"
+                className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold text-solar-teal bg-solar-teal/10 hover:bg-solar-teal/20 border border-solar-teal/30 transition-all whitespace-nowrap"
               >
                 <UserIcon className="w-3.5 h-3.5" />
                 <span>{t('navSignIn')}</span>
@@ -144,9 +266,11 @@ export const Navbar: React.FC = () => {
             {/* User Account / Role Badge */}
             {user && token && (
               <div className="hidden md:flex items-center gap-2 pl-2 border-l border-solar-navy-border">
-                <div className="w-7 h-7 rounded-full bg-solar-navy-light border border-solar-teal/40 flex items-center justify-center text-xs font-bold text-solar-teal">
-                  {user.name.charAt(0)}
-                </div>
+                <img
+                  src="/hady-avatar.jpg"
+                  alt={user.name}
+                  className="w-7 h-7 rounded-full object-cover border border-solar-teal/40"
+                />
                 <div className="text-start text-xs leading-none">
                   <p className="font-semibold text-white max-w-[110px] truncate" title={user.name}>
                     {user.name.split('(')[0].trim()}
@@ -167,7 +291,8 @@ export const Navbar: React.FC = () => {
             {/* Mobile menu button */}
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="lg:hidden p-2 rounded-lg text-slate-300 hover:text-white hover:bg-solar-navy-light focus:outline-none"
+              className="xl:hidden p-2 rounded-lg text-slate-300 hover:text-white hover:bg-solar-navy-light focus:outline-none"
+              aria-label="Menu"
             >
               {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
@@ -177,18 +302,16 @@ export const Navbar: React.FC = () => {
 
       {/* Mobile Menu Dropdown */}
       {mobileMenuOpen && (
-        <div className="lg:hidden bg-solar-navy-deep border-b border-solar-navy-border px-4 pt-2 pb-4 space-y-1">
+        <div className="xl:hidden bg-solar-navy-deep border-b border-solar-navy-border px-4 pt-2 pb-4 space-y-1">
           {navLinks.map(link => {
             const Icon = link.icon;
-            const isActive =
-              location.pathname === link.to || location.pathname.startsWith(`${link.to}/`);
             return (
               <Link
                 key={link.to}
                 to={link.to}
                 onClick={() => setMobileMenuOpen(false)}
                 className={`flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium ${
-                  isActive
+                  isActive(link.to)
                     ? 'bg-solar-teal/15 text-solar-teal border border-solar-teal/30'
                     : 'text-slate-300 hover:text-white hover:bg-solar-navy-light'
                 }`}
@@ -200,6 +323,17 @@ export const Navbar: React.FC = () => {
           })}
         </div>
       )}
+
+      {/* Reading progress: a thin line that fills along the bottom edge as the page is scrolled. */}
+      <div className="absolute inset-x-0 bottom-0 h-[2px] overflow-hidden" aria-hidden="true">
+        <div
+          className="h-full bg-gradient-to-r from-solar-teal via-solar-teal to-solar-amber transition-[width,opacity] duration-150 ease-out motion-reduce:transition-none"
+          style={{
+            width: `${Math.round(scroll.progress * 1000) / 10}%`,
+            opacity: scrolled ? 1 : 0,
+          }}
+        />
+      </div>
     </header>
   );
 };

@@ -719,11 +719,13 @@ export const api = {
         return json.data;
       }
     } catch {}
+    // Sample fleet for an offline/demo session. The data-sheet values travel with it, so the
+    // physics lab starts on the same module the studio inspects instead of on blank defaults.
     return [
-      { id: 'p1', panelCode: 'HEL-STR01-MOD01', manufacturer: 'LONGi Solar', modelNumber: 'LR5-72HBD-540M', ratedPowerWatts: 540, status: 'ACTIVE', site: { name: 'Helios Array' } },
-      { id: 'p2', panelCode: 'HEL-STR01-MOD02', manufacturer: 'LONGi Solar', modelNumber: 'LR5-72HBD-540M', ratedPowerWatts: 540, status: 'ACTIVE', site: { name: 'Helios Array' } },
-      { id: 'p3', panelCode: 'NOOR-BLK-A04', manufacturer: 'JinkoSolar', modelNumber: 'Tiger Pro 72HC', ratedPowerWatts: 535, status: 'ACTIVE', site: { name: 'Noor Oasis' } },
-      { id: 'p4', panelCode: 'NOOR-BLK-B12', manufacturer: 'JinkoSolar', modelNumber: 'Tiger Pro 72HC', ratedPowerWatts: 535, status: 'MAINTENANCE', site: { name: 'Noor Oasis' } },
+      { id: 'p1', panelCode: 'HEL-STR01-MOD01', manufacturer: 'LONGi Solar', modelNumber: 'LR5-72HBD-540M', ratedPowerWatts: 540, ratedVmp: 41.65, ratedImp: 12.97, ratedVoc: 49.5, ratedIsc: 13.8, surfaceAreaM2: 2.58, tempCoeffPmax: -0.34, status: 'ACTIVE', site: { name: 'Helios Array' } },
+      { id: 'p2', panelCode: 'HEL-STR01-MOD02', manufacturer: 'LONGi Solar', modelNumber: 'LR5-72HBD-540M', ratedPowerWatts: 540, ratedVmp: 41.65, ratedImp: 12.97, ratedVoc: 49.5, ratedIsc: 13.8, surfaceAreaM2: 2.58, tempCoeffPmax: -0.34, status: 'ACTIVE', site: { name: 'Helios Array' } },
+      { id: 'p3', panelCode: 'NOOR-BLK-A04', manufacturer: 'JinkoSolar', modelNumber: 'Tiger Pro 72HC', ratedPowerWatts: 535, ratedVmp: 41.15, ratedImp: 13.0, ratedVoc: 49.3, ratedIsc: 13.8, surfaceAreaM2: 2.58, tempCoeffPmax: -0.35, status: 'ACTIVE', site: { name: 'Noor Oasis' } },
+      { id: 'p4', panelCode: 'NOOR-BLK-B12', manufacturer: 'JinkoSolar', modelNumber: 'Tiger Pro 72HC', ratedPowerWatts: 535, ratedVmp: 41.15, ratedImp: 13.0, ratedVoc: 49.3, ratedIsc: 13.8, surfaceAreaM2: 2.58, tempCoeffPmax: -0.35, status: 'MAINTENANCE', site: { name: 'Noor Oasis' } },
     ];
   },
 

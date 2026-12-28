@@ -18,6 +18,7 @@ export const translations = {
     navWorkOrders: "Work orders",
     navSettings: "Docs & Health",
     navSignIn: "Sign In",
+    navMore: "More",
     navSignOut: "Sign Out",
 
     // Common
@@ -187,10 +188,20 @@ export const translations = {
     offlineResultNote: "API unreachable: this result is a local demo simulation and was not saved to your history.",
     prefilledFromPhysics: "Values loaded from the Physics Lab.",
     prefilledFromAssets: "Module preselected from the asset fleet.",
+    telemetryModuleNote: "Module the efficiency was worked out on",
+    draftChipTitle: "Your uploaded panel photo — open the AI Studio",
+    draftChipLabel: "Current panel",
+    draftChipHasResult: "Result ready",
+    draftChipNoResult: "Not analysed yet",
 
     // Physics extras
     useInStudio: "Use these values in AI Studio",
     valuesSentToStudio: "Values sent to the inspection studio.",
+    moduleLabel: "Module under test",
+    moduleNone: "No module in the fleet",
+    moduleParamsNote: "Data sheet used here",
+    liveRecalc: "Live recalculation",
+    recalculating: "Recalculating…",
 
     // Model lab extras
     runWithModel: "Run inspection with this model",
@@ -381,6 +392,7 @@ export const translations = {
     navWorkOrders: "أوامر الشغل",
     navSettings: "التوثيق والنظام",
     navSignIn: "تسجيل الدخول",
+    navMore: "المزيد",
     navSignOut: "تسجيل الخروج",
 
     // Common
@@ -550,10 +562,20 @@ export const translations = {
     offlineResultNote: "الـAPI مش متاح: النتيجة دي محاكاة محلية ومش محفوظة في سجلك.",
     prefilledFromPhysics: "القيم دي جاية من مختبر الفيزياء.",
     prefilledFromAssets: "اللوح ده متحدد من سجل الأصول.",
+    telemetryModuleNote: "اللوح اللي الكفاءة محسوبة عليه",
+    draftChipTitle: "صورة اللوح اللي رفعتها — افتح استوديو الفحص",
+    draftChipLabel: "اللوح الحالي",
+    draftChipHasResult: "النتيجة جاهزة",
+    draftChipNoResult: "لسه ما اتحللتش",
 
     // Physics extras
     useInStudio: "استخدم القيم دي في استوديو الفحص",
     valuesSentToStudio: "القيم اتبعتت للاستوديو.",
+    moduleLabel: "اللوح تحت الحساب",
+    moduleNone: "مفيش لوح في السجل",
+    moduleParamsNote: "بيانات اللوح المستخدمة",
+    liveRecalc: "حساب لحظي",
+    recalculating: "بيتحسب…",
 
     // Model lab extras
     runWithModel: "شغّل فحص بالنموذج ده",

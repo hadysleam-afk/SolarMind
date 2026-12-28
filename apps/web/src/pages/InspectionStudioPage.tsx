@@ -23,6 +23,7 @@ import { api, InspectionHistoryItem } from '../api/client';
 import { DemoBadge } from '../components/common/DemoBadge';
 import { formatDateTime } from '../lib/format';
 import { demoDailyLoss, DEMO_PANEL_WATTS, DEMO_SPECIFIC_YIELD } from '../lib/demoEconomics';
+import { getInspectionDraft, setDraftImage, updateInspectionDraft } from '../lib/inspectionDraft';
 
 const CLASS_COLORS: Record<string, string> = {
   Clean: '#10B981',
@@ -38,18 +39,22 @@ export const InspectionStudioPage: React.FC = () => {
   const { isDemo } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
 
+  // Anything uploaded or typed here survives a trip to another section and back.
+  const draft = getInspectionDraft();
+  const restoredDraft = useRef(Boolean(draft.updatedAt));
+
   // Form State
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [modelName, setModelName] = useState<string>('default');
-  const [panelId, setPanelId] = useState<string>('');
-  const [notes, setNotes] = useState<string>('');
+  const [selectedFile, setSelectedFile] = useState<File | null>(draft.file);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(draft.previewUrl);
+  const [modelName, setModelName] = useState<string>(draft.modelName);
+  const [panelId, setPanelId] = useState<string>(draft.panelId);
+  const [notes, setNotes] = useState<string>(draft.notes);
 
   // Optional Physical Sensors
-  const [voltage, setVoltage] = useState<string>('41.2');
-  const [current, setCurrent] = useState<string>('12.5');
-  const [irradiance, setIrradiance] = useState<string>('1000');
-  const [ambientTemp, setAmbientTemp] = useState<string>('28');
+  const [voltage, setVoltage] = useState<string>(draft.voltage);
+  const [current, setCurrent] = useState<string>(draft.current);
+  const [irradiance, setIrradiance] = useState<string>(draft.irradiance);
+  const [ambientTemp, setAmbientTemp] = useState<string>(draft.ambientTemp);
 
   // Available Panels
   const [panels, setPanels] = useState<any[]>([]);
@@ -66,9 +71,9 @@ export const InspectionStudioPage: React.FC = () => {
   // Execution State
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [result, setResult] = useState<any | null>(null);
-  const [resultOffline, setResultOffline] = useState(false);
-  const [resultDemo, setResultDemo] = useState(false);
+  const [result, setResult] = useState<any | null>(draft.result);
+  const [resultOffline, setResultOffline] = useState(draft.resultOffline);
+  const [resultDemo, setResultDemo] = useState(draft.resultDemo);
   // The demo's money figure is only as good as the price the visitor types, so it is editable.
   const [demoPrice, setDemoPrice] = useState('0.05');
   const [demoCurrency, setDemoCurrency] = useState('USD');
@@ -132,19 +137,54 @@ export const InspectionStudioPage: React.FC = () => {
   useEffect(() => {
     api.getPanels().then(data => {
       setPanels(data);
-      const requestedPanel = searchParams.get('panelId');
+      const requestedPanel = searchParams.get('panelId') || draft.panelId;
       const chosen = requestedPanel && data.some((p: any) => p.id === requestedPanel) ? requestedPanel : data[0]?.id;
       if (chosen) {
         setPanelId(chosen);
-        // Unless the values came from the physics lab, the sensor defaults follow the
-        // module: its rated Vmp and Imp at 1000 W/m² are what it can actually produce.
-        if (!searchParams.get('voltage') && !searchParams.get('current')) {
+        // A restored draft keeps the readings the visitor was working with; only a fresh
+        // studio takes the module's own data sheet values.
+        if (!restoredDraft.current && !searchParams.get('voltage') && !searchParams.get('current')) {
           applyPanelDefaults(data.find((p: any) => p.id === chosen));
         }
       }
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Mirror the draft into the store, so opening another section and coming back does not
+  // throw the photo, the readings or the answer away.
+  useEffect(() => {
+    updateInspectionDraft({
+      file: selectedFile,
+      previewUrl,
+      fileName: selectedFile?.name ?? null,
+      panelId,
+      modelName,
+      notes,
+      voltage,
+      current,
+      irradiance,
+      ambientTemp,
+      result,
+      resultDemo,
+      resultOffline,
+    });
+  }, [
+    selectedFile,
+    previewUrl,
+    panelId,
+    modelName,
+    notes,
+    voltage,
+    current,
+    irradiance,
+    ambientTemp,
+    result,
+    resultDemo,
+    resultOffline,
+  ]);
+
+  const activePanel = panels.find((p: any) => p.id === panelId);
 
   const handleFileSelect = (file: File) => {
     setErrorMsg(null);
@@ -157,8 +197,11 @@ export const InspectionStudioPage: React.FC = () => {
       return;
     }
     setSelectedFile(file);
-    const url = URL.createObjectURL(file);
-    setPreviewUrl(url);
+    // The draft owns the preview URL, so the photo also stays on screen in other sections.
+    setPreviewUrl(setDraftImage(file));
+    setResult(null);
+    setResultDemo(false);
+    setResultOffline(false);
   };
 
   const handleDrop = (e: React.DragEvent) => {
@@ -570,7 +613,9 @@ export const InspectionStudioPage: React.FC = () => {
                 <Link
                   to={`/physics?voltage=${voltage || 0}&current=${current || 0}&irradiance=${
                     irradiance || 0
-                  }&ambient=${ambientTemp || 0}`}
+                  }&ambient=${ambientTemp || 0}${panelId ? `&panelId=${panelId}` : ''}${
+                    activePanel?.surfaceAreaM2 ? `&area=${activePanel.surfaceAreaM2}` : ''
+                  }${activePanel?.tempCoeffPmax ? `&coeff=${activePanel.tempCoeffPmax}` : ''}`}
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-solar-navy-light text-slate-200 hover:text-white border border-solar-navy-border text-[11px] font-semibold"
                 >
                   <Calculator className="w-3.5 h-3.5 text-cyan-400" />
@@ -629,6 +674,14 @@ export const InspectionStudioPage: React.FC = () => {
                       </p>
                     </div>
                   </div>
+                  {/* Which module the efficiency was worked out against, so the physics lab
+                      and the report can be checked against the same numbers. */}
+                  {activePanel && typeof activePanel.surfaceAreaM2 === 'number' && (
+                    <p className="text-[10px] text-slate-500 leading-relaxed" dir="ltr">
+                      {t('telemetryModuleNote')}: {activePanel.panelCode} · {activePanel.surfaceAreaM2} m² · γ{' '}
+                      {activePanel.tempCoeffPmax} %/°C
+                    </p>
+                  )}
                 </div>
               )}
 
