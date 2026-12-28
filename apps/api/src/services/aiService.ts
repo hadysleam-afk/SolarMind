@@ -96,7 +96,10 @@ export class AIServiceClient {
   async getDeployedModel(): Promise<any | null> {
     try {
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 4000);
+      // Same cold start as predict: the free AI instance sleeps when idle and takes ~50 s to
+      // wake. Now that this service is the only implementation of the maths, a 4 s timeout
+      // would hand a visitor "not reachable" for a service that is merely asleep.
+      const timeout = setTimeout(() => controller.abort(), 60000);
       const res = await fetch(`${this.baseUrl}/models`, { signal: controller.signal });
       clearTimeout(timeout);
       if (!res.ok) return null;
@@ -151,7 +154,10 @@ export class AIServiceClient {
   async calculatePhysics(params: PhysicsServiceInput): Promise<PhysicsServiceResponse> {
     try {
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 4000);
+      // Same cold start as predict: the free AI instance sleeps when idle and takes ~50 s to
+      // wake. Now that this service is the only implementation of the maths, a 4 s timeout
+      // would hand a visitor "not reachable" for a service that is merely asleep.
+      const timeout = setTimeout(() => controller.abort(), 60000);
 
       const res = await fetch(`${this.baseUrl}/physics/calculate`, {
         method: 'POST',

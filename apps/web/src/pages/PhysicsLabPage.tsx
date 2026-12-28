@@ -129,6 +129,7 @@ export const PhysicsLabPage: React.FC = () => {
     const area = fromUrl('area');
     const n = fromUrl('noct');
     const coeff = fromUrl('coeff');
+    const rated = fromUrl('rated');
     if (!Number.isNaN(v)) setVoltage(v);
     if (!Number.isNaN(i)) setCurrent(i);
     if (!Number.isNaN(g)) setIrradiance(g);
@@ -136,6 +137,7 @@ export const PhysicsLabPage: React.FC = () => {
     if (!Number.isNaN(area)) setPanelArea(area);
     if (!Number.isNaN(n)) setNoct(n);
     if (!Number.isNaN(coeff)) setTempCoeff(coeff);
+    if (!Number.isNaN(rated)) setRatedPower(rated);
 
     const requestedPanel = searchParams.get('panelId');
     api.getPanels().then(data => {
@@ -145,11 +147,21 @@ export const PhysicsLabPage: React.FC = () => {
           ? requestedPanel
           : data[0]?.id || '';
       setPanelId(chosen);
-      // Explicit values from the link win; otherwise the module's data sheet is the start,
-      // exactly as the studio starts an inspection.
-      if (!Number.isNaN(area) || !Number.isNaN(coeff)) return;
       const panel = data.find((p: any) => p.id === chosen);
-      applyModule(panel);
+      // The datasheet Pmax belongs to the module, so it comes from the module even when the
+      // link hands over an area and a γ: otherwise the label names one module and the
+      // expected power is worked out from another. Only an explicit `rated` in the link wins.
+      if (Number.isNaN(rated) && panel && typeof panel.ratedPowerWatts === 'number') {
+        setRatedPower(panel.ratedPowerWatts);
+      }
+      // Explicit values from the link win; the rest still comes from the module's data sheet,
+      // exactly as the studio starts an inspection.
+      if (Number.isNaN(area) && panel && typeof panel.surfaceAreaM2 === 'number') {
+        setPanelArea(panel.surfaceAreaM2);
+      }
+      if (Number.isNaN(coeff) && panel && typeof panel.tempCoeffPmax === 'number') {
+        setTempCoeff(panel.tempCoeffPmax);
+      }
       if (Number.isNaN(v) && Number.isNaN(i)) applyModuleOperatingPoint(panel);
     });
     // One-shot: the link is read once, then the sliders own the state.
