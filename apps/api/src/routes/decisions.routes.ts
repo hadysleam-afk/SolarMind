@@ -10,6 +10,8 @@ import {
   DEFAULT_SPECIFIC_YIELD,
   cellTemperature,
   cleaningDecision,
+  defectCounterStopsAt,
+  isDefectResolved,
   estimateSoilingLoss,
   expectedPowerWatts,
   rankPriorities,
@@ -55,7 +57,7 @@ const measureSoiling = async (orgId: string, siteId: string) => {
     {
       panelCode: string;
       ratedPowerWatts: number;
-      samples: Array<{ measuredAt: Date; performanceRatio: number }>;
+      samples: Array<{ measuredAt: Date; performanceRatio: number; irradiance: number }>;
     }
   >();
 
@@ -72,7 +74,7 @@ const measureSoiling = async (orgId: string, siteId: string) => {
       ratedPowerWatts: m.panel.ratedPowerWatts,
       samples: [],
     };
-    entry.samples.push({ measuredAt: m.measuredAt, performanceRatio: actual / expected });
+    entry.samples.push({ measuredAt: m.measuredAt, performanceRatio: actual / expected, irradiance: m.irradiance });
     byPanel.set(m.panel.id, entry);
   }
 
@@ -95,11 +97,18 @@ const measureSoiling = async (orgId: string, siteId: string) => {
     panelsMeasured: usable.length,
     panelsWithReadings: perPanel.length,
     readings: perPanel.reduce((sum, p) => sum + p.estimate.readings, 0),
+    // Never let a screen call this a measured soiling loss: it is the gap between the
+    // module now and the module at its own best observed state.
+    isMeasuredSoiling: false,
+    method:
+      'Deviation from each module\'s best observed performance ratio, using readings between 600 and 1100 W/m² only. ' +
+      'Soiling, degradation, shading and sensor drift all sit inside it; measuring soiling itself needs a clean reference module.',
     panels: perPanel.map(p => ({
       panelId: p.panelId,
       panelCode: p.panelCode,
       lossPercent: p.estimate.lossFraction === null ? null : Math.round(p.estimate.lossFraction * 1000) / 10,
       readings: p.estimate.readings,
+      droppedOutOfWindow: p.estimate.droppedOutOfWindow,
       basis: p.estimate.basis,
     })),
   };
@@ -219,18 +228,29 @@ router.get(
         include: {
           panel: { include: { site: { include: { economics: true } } } },
           prediction: true,
+          // A defect stops costing money when the job that fixes it is verified or canceled.
+          // The work order is the record of that, so the list follows it instead of keeping a
+          // second copy of the same fact on the inspection.
+          workOrders: {
+            select: { status: true, completedAt: true, verifiedAt: true, canceledAt: true },
+          },
         },
         orderBy: { inspectionDate: 'desc' },
         take: 200,
       });
 
-      const items = inspections.map(ins => ({
+      const open = inspections.filter(ins => !isDefectResolved(ins.workOrders));
+      const resolvedIssues = inspections.length - open.length;
+
+      const items = open.map(ins => ({
         inspectionId: ins.id,
         predictedClass: ins.prediction?.predictedClass ?? null,
         panelCode: ins.panel.panelCode,
         siteName: ins.panel.site.name,
         ratedPowerWatts: ins.panel.ratedPowerWatts,
         inspectionDate: ins.inspectionDate,
+        // Finished-but-unverified work stops the counter on the day it was completed.
+        now: defectCounterStopsAt(ins.workOrders),
         pricePerKwh: ins.panel.site.economics?.pricePerKwh ?? null,
         currency: ins.panel.site.economics?.currency ?? null,
         specificYieldKwhPerKwpPerDay: ins.panel.site.economics?.specificYieldKwhPerKwpPerDay ?? null,
@@ -246,6 +266,7 @@ router.get(
           items: ranked,
           totals: {
             openIssues: ranked.length,
+            resolvedIssues,
             pricedIssues: withPrice,
             unpricedIssues: items.length - withPrice,
             expectedLoss: ranked.reduce((sum, i) => sum + (i.expectedLoss ?? 0), 0),

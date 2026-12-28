@@ -12,6 +12,9 @@ const physicsInputSchema = z.object({
   ambient_temp: z.number().min(-50).max(80).default(25.0),
   noct: z.number().min(20).max(70).default(45.0),
   temp_coefficient: z.number().min(-1.5).max(0.5).default(-0.38),
+  // Datasheet Pmax at STC. Optional: without it the API still answers, it just cannot
+  // report expected power or a performance ratio.
+  rated_power_watts: z.number().positive().max(1500).optional(),
 });
 
 const curveSimulationSchema = z.object({

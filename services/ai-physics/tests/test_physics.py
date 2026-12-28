@@ -50,9 +50,52 @@ def test_temperature_derating():
     assert abs(result.cell_temperature_celsius - 61.2) < 0.2
 
     # Delta T = 61.25 - 25 = 36.25°C
-    # Power derating: 400 * [1 + (-0.0038) * 36.25] = 400 * [1 - 0.13775] = 344.9W
-    assert result.temp_adjusted_power_watts < 400.0
+    # f_T = 1 + (-0.0038) * 36.25 = 0.86225
+    # The measured 400 W is already at that cell temperature, so the 25 °C equivalent is
+    # 400 / 0.86225 = 463.9 W and the heat already cost this reading about 63.9 W.
+    assert abs(result.temperature_factor - 0.8623) < 0.001
+    assert abs(result.stc_equivalent_power_watts - 463.9) < 0.5
+    assert abs(result.thermal_loss_watts - 63.9) < 0.5
     assert result.thermal_loss_watts > 0.0
+    # The measured power itself is not derated a second time.
+    assert result.electrical_power_watts == 400.0
+
+
+def test_expected_power_and_performance_ratio():
+    """A clean 400 W module at 45 °C ambient and 900 W/m² should make 294 W, not 240 W."""
+    inp = PhysicsInput(
+        voltage=39.2,
+        current=7.5,
+        irradiance=900.0,
+        panel_area=1.95,
+        ambient_temp=45.0,
+        noct=45.0,
+        temp_coefficient=-0.38,
+        rated_power_watts=400.0,
+    )
+    result = calculate_photovoltaics(inp)
+
+    # T_cell = 45 + (25/800) * 900 = 73.125 °C ; f_T = 1 - 0.0038 * 48.125 = 0.8171
+    assert abs(result.cell_temperature_celsius - 73.1) < 0.2
+    # P_expected = 400 * 0.9 * 0.8171 = 294.2 W
+    assert abs(result.expected_power_watts - 294.2) < 0.5
+    # 294 W of measured power is a clean module: PR ~ 1.0
+    assert abs(result.performance_ratio - 1.0) < 0.01
+
+
+def test_performance_ratio_without_rated_power():
+    """Without a datasheet rating the physics stays available and PR is simply absent."""
+    inp = PhysicsInput(
+        voltage=34.5,
+        current=8.0,
+        irradiance=900.0,
+        panel_area=1.95,
+        ambient_temp=45.0,
+    )
+    result = calculate_photovoltaics(inp)
+    assert result.expected_power_watts is None
+    assert result.performance_ratio is None
+    assert result.instantaneous_efficiency_percent > 0.0
 
 
 def test_negative_voltage_validation():

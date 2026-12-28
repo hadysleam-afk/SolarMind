@@ -218,15 +218,24 @@ router.post(
       const t = ambientTemp ? parseFloat(ambientTemp) : 25.0;
 
       if (v !== undefined && i !== undefined && g !== undefined && g > 0) {
-        physicsResult = await aiService.calculatePhysics({
-          voltage: v,
-          current: i,
-          irradiance: g,
-          panel_area: panel.surfaceAreaM2,
-          ambient_temp: t,
-          temp_coefficient: panel.tempCoeffPmax,
-        });
+        try {
+          physicsResult = await aiService.calculatePhysics({
+            voltage: v,
+            current: i,
+            irradiance: g,
+            panel_area: panel.surfaceAreaM2,
+            ambient_temp: t,
+            temp_coefficient: panel.tempCoeffPmax,
+            rated_power_watts: panel.ratedPowerWatts,
+          });
+        } catch (physicsErr: any) {
+          // The photo and the classification are already stored; losing the measurement
+          // because the physics service slept must not throw the whole inspection away.
+          console.warn(`[inspections] physics unavailable for ${inspection.id}: ${physicsErr.message}`);
+        }
+      }
 
+      if (physicsResult && v !== undefined && i !== undefined && g !== undefined) {
         measurement = await prisma.measurement.create({
           data: {
             panelId: panel.id,

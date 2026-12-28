@@ -89,6 +89,8 @@ export interface PhysicsParams {
   ambient_temp?: number;
   noct?: number;
   temp_coefficient?: number;
+  /** Datasheet Pmax at STC, for expected power and the performance ratio. */
+  rated_power_watts?: number;
 }
 
 export interface PhysicsResult {
@@ -98,9 +100,12 @@ export interface PhysicsResult {
   solar_input_power_kw: number;
   instantaneous_efficiency_percent: number;
   cell_temperature_celsius: number;
-  temp_adjusted_power_watts: number;
-  temp_adjusted_efficiency_percent: number;
+  temperature_factor: number;
+  stc_equivalent_power_watts: number;
+  stc_equivalent_efficiency_percent: number;
   thermal_loss_watts: number;
+  expected_power_watts: number | null;
+  performance_ratio: number | null;
   is_physically_viable: boolean;
   exceeds_shockley_queisser: boolean;
   notes: string[];
@@ -235,52 +240,19 @@ export const api = {
   },
 
   async calculatePhysics(params: PhysicsParams): Promise<PhysicsResult> {
-    try {
-      const res = await fetch(`${API_BASE}/physics/calculate`, {
-        method: 'POST',
-        headers: authHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify(params),
-      });
-      if (res.ok) {
-        const json = await res.json();
-        return json.data;
-      }
-    } catch {
-      // Local math calculation
+    const res = await fetch(`${API_BASE}/physics/calculate`, {
+      method: 'POST',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(params),
+    });
+    if (!res.ok) {
+      // The maths lives in one place (the physics service). Re-solving it in the browser is
+      // what made the screen and the API disagree before, so an outage is reported instead.
+      const body = await res.json().catch(() => ({}));
+      throw new Error(body?.error || 'The physics service is not reachable right now.');
     }
-
-    const pOut = params.voltage * params.current;
-    const pIn = params.irradiance * params.panel_area;
-    const eta = (pOut / pIn) * 100.0;
-    const tAmb = params.ambient_temp ?? 25.0;
-    const noct = params.noct ?? 45.0;
-    const gamma = params.temp_coefficient ?? -0.38;
-    const tCell = tAmb + ((noct - 20) / 800) * params.irradiance;
-    const deltaT = tCell - 25.0;
-    const derateFactor = Math.max(0, 1 + (gamma / 100) * deltaT);
-    const pTemp = pOut * derateFactor;
-    const etaTemp = (pTemp / pIn) * 100.0;
-    const loss = pOut - pTemp;
-
-    return {
-      electrical_power_watts: Math.round(pOut * 10) / 10,
-      electrical_power_kw: Math.round((pOut / 1000) * 1000) / 1000,
-      solar_input_power_watts: Math.round(pIn * 10) / 10,
-      solar_input_power_kw: Math.round((pIn / 1000) * 1000) / 1000,
-      instantaneous_efficiency_percent: Math.round(eta * 10) / 10,
-      cell_temperature_celsius: Math.round(tCell * 10) / 10,
-      temp_adjusted_power_watts: Math.round(pTemp * 10) / 10,
-      temp_adjusted_efficiency_percent: Math.round(etaTemp * 10) / 10,
-      thermal_loss_watts: Math.round(loss * 10) / 10,
-      is_physically_viable: eta >= 0 && eta <= 100,
-      exceeds_shockley_queisser: eta > 33.7,
-      notes: [
-        `Calculated efficiency: ${eta.toFixed(1)}% under ${params.irradiance} W/m² irradiance.`,
-        deltaT > 0
-          ? `Estimated cell temp: ${tCell.toFixed(1)}°C (+${deltaT.toFixed(1)}°C above STC), causing ${loss.toFixed(1)}W thermal derating.`
-          : `Operating within nominal thermal margins.`,
-      ],
-    };
+    const json = await res.json();
+    return json.data;
   },
 
   async simulateCurves(params: any): Promise<any> {

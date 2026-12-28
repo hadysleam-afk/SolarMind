@@ -2,7 +2,9 @@ import {
   cellTemperature,
   cleaningDecision,
   costPerDay,
+  defectCounterStopsAt,
   estimateSoilingLoss,
+  isDefectResolved,
   expectedPowerWatts,
   optimalInterval,
   rankPriorities,
@@ -41,9 +43,10 @@ describe('module performance', () => {
 });
 
 describe('soiling from the module’s own readings', () => {
-  const at = (days: number, ratio: number) => ({
+  const at = (days: number, ratio: number, irradiance = 850) => ({
     measuredAt: new Date(Date.UTC(2026, 0, 1 + days)),
     performanceRatio: ratio,
+    irradiance,
   });
 
   it('refuses to answer on fewer than two readings', () => {
@@ -151,9 +154,10 @@ describe('cleaning decision', () => {
 });
 
 describe('readings that cannot be true', () => {
-  const at = (days: number, ratio: number) => ({
+  const at = (days: number, ratio: number, irradiance = 850) => ({
     measuredAt: new Date(Date.UTC(2026, 0, 1 + days)),
     performanceRatio: ratio,
+    irradiance,
   });
 
   it('drops a reading above what the module can produce instead of using it as the baseline', () => {
@@ -166,11 +170,26 @@ describe('readings that cannot be true', () => {
     close(result.lossFraction, 0.0272);
   });
 
+  it('leaves out readings outside the usable irradiance window', () => {
+    const result = estimateSoilingLoss([
+      at(0, 0.72, 250),
+      at(1, 0.95, 900),
+      at(2, 0.93, 950),
+      at(3, 0.6, 1105),
+    ]);
+    expect(result.droppedOutOfWindow).toBe(2);
+    expect(result.readings).toBe(2);
+    close(result.baselineRatio, 0.95);
+    // baseline 0.95, both usable readings in the recent window: mean 0.94, so 1 - 0.94/0.95
+    close(result.lossFraction, 0.0105);
+    expect(result.isMeasuredSoiling).toBe(false);
+  });
+
   it('says there is not enough data when every reading is impossible', () => {
     const result = estimateSoilingLoss([at(0, 1.35), at(1, 1.4)]);
     expect(result.lossFraction).toBeNull();
     expect(result.droppedReadings).toBe(2);
-    expect(result.basis).toContain('Not enough readings');
+    expect(result.basis).toContain('Not enough usable readings');
   });
 });
 
@@ -245,5 +264,35 @@ describe('fault ranking', () => {
     expect(severityFor('Clean')).toBe(0);
     expect(severityFor(null)).toBe(0);
     expect(severityFor('Dusty')).toBe(0.05);
+  });
+});
+
+describe('a defect stops costing money when the job closes', () => {
+  const wo = (status: string, completedAt?: Date) => ({ status, completedAt });
+
+  it('drops the defect from the open list once the work order is verified', () => {
+    expect(isDefectResolved([wo('OPEN')])).toBe(false);
+    expect(isDefectResolved([wo('IN_PROGRESS')])).toBe(false);
+    expect(isDefectResolved([wo('DONE')])).toBe(false);
+    expect(isDefectResolved([wo('VERIFIED')])).toBe(true);
+    expect(isDefectResolved([wo('CANCELED')])).toBe(true);
+  });
+
+  it('stops the counter on the day the work was completed, not when it was verified', () => {
+    const completed = new Date(Date.UTC(2026, 11, 1));
+    const now = new Date(Date.UTC(2026, 11, 20));
+    expect(defectCounterStopsAt([wo('DONE', completed)], now).toISOString()).toBe(completed.toISOString());
+  });
+
+  it('keeps counting while the job is still open', () => {
+    const now = new Date(Date.UTC(2026, 11, 20));
+    expect(defectCounterStopsAt([wo('IN_PROGRESS')], now).toISOString()).toBe(now.toISOString());
+    expect(defectCounterStopsAt([], now).toISOString()).toBe(now.toISOString());
+  });
+
+  it('ignores a completion date in the future', () => {
+    const now = new Date(Date.UTC(2026, 11, 20));
+    const future = new Date(Date.UTC(2026, 11, 25));
+    expect(defectCounterStopsAt([wo('DONE', future)], now).toISOString()).toBe(now.toISOString());
   });
 });

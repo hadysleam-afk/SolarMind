@@ -81,6 +81,12 @@ export const PrioritiesPage: React.FC = () => {
         )}
       </div>
 
+      {totals && (totals as any).resolvedIssues > 0 && (
+        <p className="text-[11px] text-slate-500">
+          {(totals as any).resolvedIssues} {t('prioritiesResolved')}
+        </p>
+      )}
+
       {data?.note && (
         <div className="p-3 rounded-xl bg-solar-amber/10 border border-solar-amber/30 text-solar-amber text-xs flex items-start gap-2">
           <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />

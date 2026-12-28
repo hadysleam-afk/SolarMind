@@ -174,6 +174,9 @@ export const CleaningDecisionPage: React.FC = () => {
             <p className="text-[11px] text-slate-500 mt-1">
               {soiling.readings} {t('cleaningReadings')} · {soiling.panelsMeasured} {t('cleaningPanels')}
             </p>
+            <p className="text-[10px] text-slate-500 mt-1">
+              {(soiling as any).isMeasuredSoiling === false ? t('cleaningIndicatorTag') : null}
+            </p>
           </div>
           <div className="glass-panel rounded-2xl p-5 border border-solar-navy-border">
             <p className="text-[11px] uppercase tracking-wider text-slate-400">{t('cleaningDailyLoss')}</p>

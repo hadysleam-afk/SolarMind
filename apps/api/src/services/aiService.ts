@@ -32,6 +32,8 @@ export interface PhysicsServiceInput {
   ambient_temp?: number;
   noct?: number;
   temp_coefficient?: number;
+  /** Datasheet Pmax at STC. Needed for expected power and the performance ratio. */
+  rated_power_watts?: number;
 }
 
 export interface PhysicsServiceResponse {
@@ -41,9 +43,12 @@ export interface PhysicsServiceResponse {
   solar_input_power_kw: number;
   instantaneous_efficiency_percent: number;
   cell_temperature_celsius: number;
-  temp_adjusted_power_watts: number;
-  temp_adjusted_efficiency_percent: number;
+  temperature_factor: number;
+  stc_equivalent_power_watts: number;
+  stc_equivalent_efficiency_percent: number;
   thermal_loss_watts: number;
+  expected_power_watts: number | null;
+  performance_ratio: number | null;
   is_physically_viable: boolean;
   exceeds_shockley_queisser: boolean;
   notes: string[];
@@ -159,11 +164,17 @@ export class AIServiceClient {
       if (res.ok) {
         return (await res.json()) as PhysicsServiceResponse;
       }
-    } catch {
-      // Fallback to local physics solver
+      throw new Error(`Physics service answered ${res.status}`);
+    } catch (err: any) {
+      // The Python service is the only implementation of this maths. A second copy here
+      // is how the two drifted apart before, so an outage is reported, never re-solved.
+      const error: any = new Error(
+        'The physics service is not reachable right now, so these figures cannot be calculated. Try again in a moment.'
+      );
+      error.statusCode = 503;
+      error.cause = err;
+      throw error;
     }
-
-    return this.calculatePhysicsLocal(params);
   }
 
   async simulateCurves(params: any): Promise<any> {
@@ -176,11 +187,15 @@ export class AIServiceClient {
       if (res.ok) {
         return await res.json();
       }
-    } catch {
-      // Local fallback
+      throw new Error(`Physics service answered ${res.status}`);
+    } catch (err: any) {
+      const error: any = new Error(
+        'The physics service is not reachable right now, so the I-V curve cannot be simulated. Try again in a moment.'
+      );
+      error.statusCode = 503;
+      error.cause = err;
+      throw error;
     }
-
-    return this.simulateCurvesLocal(params);
   }
 
   /**
@@ -244,91 +259,6 @@ export class AIServiceClient {
       weights_available: false,
       diagnostic_disclaimer:
         'SolarMind AI classification is a decision-support indicator, not a certified electrical diagnostic system.',
-    };
-  }
-
-  /**
-   * First-principles local physics solver.
-   */
-  private calculatePhysicsLocal(data: PhysicsServiceInput): PhysicsServiceResponse {
-    const p_out = data.voltage * data.current;
-    const p_in = data.irradiance * data.panel_area;
-    const eta = (p_out / p_in) * 100.0;
-
-    const t_amb = data.ambient_temp ?? 25.0;
-    const noct = data.noct ?? 45.0;
-    const gamma = data.temp_coefficient ?? -0.38;
-
-    const t_cell = t_amb + ((noct - 20.0) / 800.0) * data.irradiance;
-    const delta_t = t_cell - 25.0;
-    const derate_factor = Math.max(0, 1.0 + (gamma / 100.0) * delta_t);
-    const p_temp = p_out * derate_factor;
-    const eta_temp = (p_temp / p_in) * 100.0;
-    const thermal_loss = p_out - p_temp;
-
-    const exceeds_sq = eta > 33.7;
-    const notes: string[] = [];
-    if (exceeds_sq) {
-      notes.push(
-        `Calculated efficiency (${eta.toFixed(1)}%) exceeds the theoretical Shockley-Queisser limit (~33.7%) for single-junction silicon.`
-      );
-    }
-    if (delta_t > 0) {
-      notes.push(
-        `Cell temperature estimated at ${t_cell.toFixed(1)}°C (+${delta_t.toFixed(1)}°C above STC), causing ${thermal_loss.toFixed(1)}W thermal power derating.`
-      );
-    }
-
-    return {
-      electrical_power_watts: Math.round(p_out * 100) / 100,
-      electrical_power_kw: Math.round((p_out / 1000) * 10000) / 10000,
-      solar_input_power_watts: Math.round(p_in * 100) / 100,
-      solar_input_power_kw: Math.round((p_in / 1000) * 10000) / 10000,
-      instantaneous_efficiency_percent: Math.round(eta * 100) / 100,
-      cell_temperature_celsius: Math.round(t_cell * 10) / 10,
-      temp_adjusted_power_watts: Math.round(p_temp * 100) / 100,
-      temp_adjusted_efficiency_percent: Math.round(eta_temp * 100) / 100,
-      thermal_loss_watts: Math.round(thermal_loss * 100) / 100,
-      is_physically_viable: eta >= 0 && eta <= 100,
-      exceeds_shockley_queisser: exceeds_sq,
-      notes,
-    };
-  }
-
-  private simulateCurvesLocal(params: any): any {
-    const voc = params.v_oc || 48.5;
-    const isc = params.i_sc || 11.2;
-    const vmp = params.v_mp || 40.8;
-    const imp = params.i_mp || 10.5;
-    const irr = params.irradiance || 1000.0;
-
-    const g_ratio = Math.max(0.1, irr / 1000.0);
-    const eff_isc = isc * g_ratio;
-    const pmax = vmp * imp * g_ratio;
-    const ff = (pmax / (voc * eff_isc)) * 100.0;
-
-    const points: Array<{ voltage: number; current: number; power: number }> = [];
-    const steps = 40;
-    for (let i = 0; i <= steps; i++) {
-      const v = (i / steps) * voc;
-      const vRatio = v / voc;
-      const current = Math.max(0, eff_isc * (1 - Math.pow(vRatio, 6)));
-      points.push({
-        voltage: Math.round(v * 100) / 100,
-        current: Math.round(current * 1000) / 1000,
-        power: Math.round(v * current * 100) / 100,
-      });
-    }
-
-    return {
-      v_oc: voc,
-      i_sc: eff_isc,
-      v_mp: vmp,
-      i_mp: imp * g_ratio,
-      p_max: Math.round(pmax * 100) / 100,
-      fill_factor_percent: Math.round(ff * 100) / 100,
-      is_simulated: true,
-      points,
     };
   }
 }

@@ -67,37 +67,53 @@ The SolarMind AI platform exposes a standardized RESTful API via the Node.js Exp
 - **Body**:
   ```json
   {
-    "voltage": 41.2,
-    "current": 12.8,
-    "irradiance": 1000.0,
-    "panel_area": 2.58,
-    "ambient_temp": 30.0,
+    "voltage": 34.5,
+    "current": 8.0,
+    "irradiance": 850.0,
+    "panel_area": 1.95,
+    "ambient_temp": 38.0,
     "noct": 45.0,
-    "temp_coefficient": -0.38
+    "temp_coefficient": -0.38,
+    "rated_power_watts": 400.0
   }
   ```
+  `rated_power_watts` is the module's datasheet Pmax at STC. It is optional: without it the
+  endpoint still answers, it just cannot report expected power or a performance ratio.
 - **Response**: `200 OK`
   ```json
   {
     "success": true,
     "data": {
-      "electrical_power_watts": 527.36,
-      "electrical_power_kw": 0.5274,
-      "solar_input_power_watts": 2580.0,
-      "solar_input_power_kw": 2.58,
-      "instantaneous_efficiency_percent": 20.44,
-      "cell_temperature_celsius": 61.2,
-      "temp_adjusted_power_watts": 454.85,
-      "temp_adjusted_efficiency_percent": 17.63,
-      "thermal_loss_watts": 72.51,
+      "electrical_power_watts": 276.0,
+      "electrical_power_kw": 0.276,
+      "solar_input_power_watts": 1657.5,
+      "solar_input_power_kw": 1.6575,
+      "instantaneous_efficiency_percent": 16.65,
+      "cell_temperature_celsius": 64.6,
+      "temperature_factor": 0.8497,
+      "stc_equivalent_power_watts": 324.83,
+      "stc_equivalent_efficiency_percent": 19.6,
+      "thermal_loss_watts": 48.83,
+      "expected_power_watts": 288.89,
+      "performance_ratio": 0.955,
       "is_physically_viable": true,
       "exceeds_shockley_queisser": false,
       "notes": [
-        "Cell temperature estimated at 61.2°C (+36.2°C above STC), causing 72.5W thermal power derating."
+        "Cell temperature estimated at 64.6°C (+39.6°C above STC). The measurement already lost about 48.8W to that heat (equivalent to 324.8W at 25°C cells).",
+        "Performance ratio 0.955: the module is producing 4.5% less than its own datasheet predicts at 850 W/m² and 64.6°C. Soiling, shading, mismatch and degradation all sit inside that gap; separating them needs a clean reference module."
       ]
     }
   }
   ```
+
+  **How the temperature figures are derived.** `V × I` is the power the module produces
+  *at its current cell temperature*, so the thermal effect is already inside the
+  measurement. The temperature factor `f_T = 1 + γ/100 × (T_cell − 25)` normalises the
+  measurement back to 25 °C cells by **dividing**: `stc_equivalent_power_watts = P_out / f_T`,
+  and `thermal_loss_watts` is the difference. Multiplying `P_out` by `f_T` would subtract the
+  same heat twice and report a power the module never made. `expected_power_watts` is what
+  the rated module should produce at this irradiance and cell temperature, and
+  `performance_ratio` is the measured power over it.
 
 ### Parametric I-V / P-V Curves
 - **Endpoint**: `POST /api/v1/physics/simulate-curves`

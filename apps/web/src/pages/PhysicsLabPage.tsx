@@ -40,6 +40,9 @@ export const PhysicsLabPage: React.FC = () => {
   const [ambientTemp, setAmbientTemp] = useState<number>(25.0);
   const [noct, setNoct] = useState<number>(45.0);
   const [tempCoeff, setTempCoeff] = useState<number>(-0.38);
+  // Datasheet Pmax. Without it the API can still answer, but it cannot say what the module
+  // should have made or how far the reading is from that.
+  const [ratedPower, setRatedPower] = useState<number>(400);
 
   // The module whose data sheet the calculation runs on. An inspection runs on exactly the
   // same values (surface area, temperature coefficient), so the two screens agree.
@@ -59,6 +62,7 @@ export const PhysicsLabPage: React.FC = () => {
     if (!panel) return;
     if (typeof panel.surfaceAreaM2 === 'number') setPanelArea(panel.surfaceAreaM2);
     if (typeof panel.tempCoeffPmax === 'number') setTempCoeff(panel.tempCoeffPmax);
+    if (typeof panel.ratedPowerWatts === 'number') setRatedPower(panel.ratedPowerWatts);
   };
 
   /** The operating point the module sits at on a clean day, used when nothing is handed over. */
@@ -89,6 +93,7 @@ export const PhysicsLabPage: React.FC = () => {
         ambient_temp: ambientTemp,
         noct,
         temp_coefficient: tempCoeff,
+        rated_power_watts: ratedPower,
       });
       setResult(res);
 
@@ -327,7 +332,7 @@ export const PhysicsLabPage: React.FC = () => {
                 Thermal Derating Model (NOCT Method)
               </span>
 
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-4 gap-2">
                 <div>
                   <label className="text-[10px] text-slate-400">T_amb (°C)</label>
                   <input
@@ -355,6 +360,16 @@ export const PhysicsLabPage: React.FC = () => {
                     step="0.01"
                     value={tempCoeff}
                     onChange={e => setTempCoeff(parseFloat(e.target.value))}
+                    dir="ltr"
+                    className="w-full mt-1 bg-solar-navy-deep border border-solar-navy-border rounded-lg px-2 py-1 text-white text-xs font-mono text-left"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] text-slate-400">P_max STC (W)</label>
+                  <input
+                    type="number"
+                    value={ratedPower}
+                    onChange={e => setRatedPower(parseFloat(e.target.value))}
                     dir="ltr"
                     className="w-full mt-1 bg-solar-navy-deep border border-solar-navy-border rounded-lg px-2 py-1 text-white text-xs font-mono text-left"
                   />
@@ -403,6 +418,36 @@ export const PhysicsLabPage: React.FC = () => {
               </div>
 
               <div className="glass-panel rounded-xl p-4 border border-solar-navy-border space-y-1">
+                <span className="text-[10px] uppercase font-bold text-slate-400">Expected (datasheet)</span>
+                <p className="text-xl font-extrabold text-white font-mono">
+                  <span dir="ltr" className="inline-block">
+                    {result.expected_power_watts === null ? '—' : `${result.expected_power_watts} W`}
+                  </span>
+                </p>
+                <p className="text-[10px] text-slate-400">at this irradiance and cell temp</p>
+              </div>
+
+              <div className="glass-panel rounded-xl p-4 border border-solar-navy-border space-y-1">
+                <span className="text-[10px] uppercase font-bold text-slate-400">Performance ratio</span>
+                <p
+                  className={`text-xl font-extrabold font-mono ${
+                    result.performance_ratio === null
+                      ? 'text-slate-400'
+                      : result.performance_ratio > 1.02
+                        ? 'text-rose-400'
+                        : result.performance_ratio < 0.9
+                          ? 'text-solar-amber'
+                          : 'text-solar-teal'
+                  }`}
+                >
+                  <span dir="ltr" className="inline-block">
+                    {result.performance_ratio === null ? '—' : result.performance_ratio.toFixed(3)}
+                  </span>
+                </p>
+                <p className="text-[10px] text-slate-400">measured ÷ expected</p>
+              </div>
+
+              <div className="glass-panel rounded-xl p-4 border border-solar-navy-border space-y-1">
                 <span className="text-[10px] uppercase font-bold text-slate-400">Cell Temp (NOCT)</span>
                 <p className="text-xl font-extrabold text-cyan-400 font-mono">
                   <span dir="ltr" className="inline-block">
@@ -411,6 +456,16 @@ export const PhysicsLabPage: React.FC = () => {
                 </p>
                 <p className="text-[10px] text-slate-400">STC: 25.0°C</p>
               </div>
+            </div>
+          )}
+
+          {result && (
+            <div className="glass-panel rounded-xl p-3 border border-solar-navy-border text-[11px] text-slate-400 leading-relaxed">
+              The cell temperature already cost this reading{' '}
+              <span className="text-white font-mono">{result.thermal_loss_watts} W</span>: at 25 °C cells the
+              same operating point would be{' '}
+              <span className="text-white font-mono">{result.stc_equivalent_power_watts} W</span>. The thermal
+              effect is not subtracted a second time from the measured power.
             </div>
           )}
 

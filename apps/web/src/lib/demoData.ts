@@ -77,6 +77,9 @@ export const demoCleaningFrom = (input: DemoCleaningInput) => {
       updatedAt: null,
     },
     soiling: {
+      isMeasuredSoiling: false,
+      method:
+        'Deviation from each module\'s best observed performance ratio, using readings between 600 and 1100 W/m² only. Sample values in the demo.',
       siteLossFraction: currentLoss,
       panelsMeasured: 84,
       panelsWithReadings: 90,

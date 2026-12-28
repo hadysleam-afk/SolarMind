@@ -52,7 +52,21 @@ export const expectedPowerWatts = (
 export interface ReadingSample {
   measuredAt: Date;
   performanceRatio: number;
+  /** Plane-of-array irradiance of the reading, W/m². Used to keep only usable readings. */
+  irradiance: number;
 }
+
+/**
+ * The irradiance window a reading has to fall in before it is used to compare a module
+ * with its own best state.
+ *
+ * Outside it the comparison is not like-for-like: at low irradiance the module's series
+ * resistance and the inverter's own consumption pull the ratio down, and near 1000 W/m²
+ * on a cold clear day it can run above the datasheet. Neither says anything about
+ * soiling, so those readings would be read as soiling that is not there.
+ */
+export const VALID_IRRADIANCE_MIN_WM2 = 600;
+export const VALID_IRRADIANCE_MAX_WM2 = 1100;
 
 export interface SoilingEstimate {
   /** Measured shortfall of the recent readings from this module's own best state. */
@@ -63,6 +77,13 @@ export interface SoilingEstimate {
   windowDays: number | null;
   /** Readings thrown away as physically impossible, so the screen can say so. */
   droppedReadings: number;
+  /** Readings outside the usable irradiance window, so the screen can say so. */
+  droppedOutOfWindow: number;
+  /**
+   * Always false today. The field exists so no screen can present this figure as a
+   * measured soiling loss: that needs a clean reference module beside the array.
+   */
+  isMeasuredSoiling: boolean;
   basis: string;
 }
 
@@ -83,6 +104,9 @@ export interface SoilingEstimate {
 export const MAX_PLAUSIBLE_PERFORMANCE_RATIO = 1.2;
 
 export const estimateSoilingLoss = (samples: ReadingSample[], recentCount = 5): SoilingEstimate => {
+  // Two filters, counted separately so the screen can say what was left out and why.
+  // 1. Physically impossible readings would become the "best" baseline and inflate every
+  //    figure after them.
   const plausible = samples.filter(
     s =>
       Number.isFinite(s.performanceRatio) &&
@@ -90,7 +114,14 @@ export const estimateSoilingLoss = (samples: ReadingSample[], recentCount = 5): 
       s.performanceRatio <= MAX_PLAUSIBLE_PERFORMANCE_RATIO
   );
   const droppedReadings = samples.length - plausible.length;
-  const usable = plausible.sort((a, b) => a.measuredAt.getTime() - b.measuredAt.getTime());
+
+  // 2. Readings outside the irradiance window are not comparable with each other.
+  const inWindow = plausible.filter(
+    s => s.irradiance >= VALID_IRRADIANCE_MIN_WM2 && s.irradiance <= VALID_IRRADIANCE_MAX_WM2
+  );
+  const droppedOutOfWindow = plausible.length - inWindow.length;
+
+  const usable = inWindow.sort((a, b) => a.measuredAt.getTime() - b.measuredAt.getTime());
 
   if (usable.length < 2) {
     return {
@@ -100,8 +131,12 @@ export const estimateSoilingLoss = (samples: ReadingSample[], recentCount = 5): 
       recentRatio: null,
       windowDays: null,
       droppedReadings,
+      droppedOutOfWindow,
+      isMeasuredSoiling: false,
       basis:
-        'Not enough readings yet: at least two measured readings on this module are needed to compare its current state with its own best state.',
+        `Not enough usable readings yet: at least two readings between ${VALID_IRRADIANCE_MIN_WM2} and ` +
+        `${VALID_IRRADIANCE_MAX_WM2} W/m² are needed to compare this module with its own best state. ` +
+        `${droppedOutOfWindow} reading(s) were left out for being outside that irradiance window.`,
     };
   }
 
@@ -122,8 +157,16 @@ export const estimateSoilingLoss = (samples: ReadingSample[], recentCount = 5): 
     baselineRatio,
     recentRatio,
     droppedReadings,
+    droppedOutOfWindow,
     windowDays,
-    basis: `Compared the last ${recent.length} of ${usable.length} measured ${plural(usable.length, 'reading')} with this module's best observed performance ratio over ${windowDays} ${plural(windowDays, 'day')}.`,
+    isMeasuredSoiling: false,
+    basis:
+      `Compared the last ${recent.length} of ${usable.length} usable ${plural(usable.length, 'reading')} ` +
+      `(between ${VALID_IRRADIANCE_MIN_WM2} and ${VALID_IRRADIANCE_MAX_WM2} W/m²) with this module's best ` +
+      `observed performance ratio over ${windowDays} ${plural(windowDays, 'day')}. ` +
+      `This is a deviation from the module's own best state, not a measured soiling loss: soiling, ` +
+      `degradation, shading and sensor drift all sit inside it. Measuring soiling itself needs a clean ` +
+      `reference module beside the array.`,
   };
 };
 
@@ -241,6 +284,35 @@ export const cleaningDecision = (input: CleaningEconomicsInput): CleaningDecisio
     annualEnergyLossAtOptimalKwh,
     notes,
   };
+};
+
+/**
+ * When a defect stops costing money.
+ *
+ * The work order is the record that someone fixed the fault, so the priority list follows
+ * it instead of keeping a second copy of "resolved" on the inspection. A verified or
+ * canceled job closes the defect; a job that is done but not yet verified stops the counter
+ * on the day the work was completed, because nothing was lost after that.
+ */
+export const DEFECT_CLOSING_STATUSES = ['VERIFIED', 'CANCELED'];
+
+export interface DefectWorkOrderState {
+  status: string;
+  completedAt?: Date | null;
+}
+
+/** True when a work order has closed this defect: it leaves the open list. */
+export const isDefectResolved = (workOrders: DefectWorkOrderState[]): boolean =>
+  workOrders.some(wo => DEFECT_CLOSING_STATUSES.includes(wo.status));
+
+/** The moment the money counter stops: the latest completion, or now while work is open. */
+export const defectCounterStopsAt = (workOrders: DefectWorkOrderState[], now: Date = new Date()): Date => {
+  const completed = workOrders
+    .filter(wo => wo.status === 'DONE' && wo.completedAt)
+    .map(wo => new Date(wo.completedAt as Date).getTime())
+    .filter(t => Number.isFinite(t) && t < now.getTime());
+
+  return completed.length ? new Date(Math.max(...completed)) : now;
 };
 
 export interface PriorityInput {
