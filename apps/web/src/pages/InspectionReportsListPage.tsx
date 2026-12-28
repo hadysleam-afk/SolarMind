@@ -92,7 +92,9 @@ export const InspectionReportsListPage: React.FC = () => {
             <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
               {t('reportsTitle')}
             </h1>
-            <DemoBadge type="demo" />
+            {/* A visitor's list is sample data; a signed-in account's list is its own records,
+                so it must not wear the demo label. */}
+            {isDemo && <DemoBadge type="demo" />}
           </div>
           <p className="text-sm text-slate-400 mt-1 max-w-2xl">{t('reportsSubtitle')}</p>
         </div>
