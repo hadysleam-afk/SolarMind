@@ -13,7 +13,7 @@ ap=argparse.ArgumentParser()
 ap.add_argument("--run", required=True)
 ap.add_argument("--corpus", default="corpus.json")
 ap.add_argument("--out", required=True)
-ap.add_argument("--onnx-name", default="solarmind_mobilenetv3_small_v2.onnx")
+ap.add_argument("--onnx-name", default="solarmind_mobilenetv3_small_v3.onnx")
 a=ap.parse_args()
 
 torch.set_num_threads(1)

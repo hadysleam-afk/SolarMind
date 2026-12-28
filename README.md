@@ -158,7 +158,7 @@ The classifier is a trained MobileNetV3-Small exported to ONNX and served throug
 `onnxruntime`, so the service runs inside a 512 MB free-tier container without
 PyTorch. The weights and their model card live in `services/ai-physics/weights/`:
 
-- `solarmind_mobilenetv3_small_v2.onnx` — the trained model (~10 MB)
+- `solarmind_mobilenetv3_small_v3.onnx` — the trained model (~6.4 MB); `solarmind_mobilenetv3_small_v2.onnx` is kept beside it for rollback
 - `model_card.json` — classes, dataset, licence, split sizes and the measured
   validation/test metrics the API reports
 
@@ -269,7 +269,7 @@ The platform is a portfolio demo, but it is built so one account cannot reach an
 
 ## Honest status
 
-- **The deployed classifier ships with trained weights.** `services/ai-physics/weights/solarmind_mobilenetv3_small_v2.onnx` (6.1 MB, MobileNetV3-Small, ONNX opset 17) is served through `onnxruntime`; `GET /health` reports whether it loaded, and `/predict` answers with `is_mock: true` and a stated reason when it did not.
+- **The deployed classifier ships with trained weights.** `services/ai-physics/weights/solarmind_mobilenetv3_small_v3.onnx` (6.4 MB, MobileNetV3-Small, ONNX opset 17) is served through `onnxruntime`; `GET /health` reports whether it loaded, and `/predict` answers with `is_mock: true` and a stated reason when it did not.
 - **The numbers it reports are measured, not estimated.** On the deduplicated corpus (2,744 unique images, 70/15/15 split, seed 42) the model scores 94.1% accuracy on the 409-image held-out test split (macro F1 93.6%). Trained without the Roboflow source and tested on all 1,015 of its images, it scores 75.7% (macro F1 72.9%), which is the realistic field estimate; retraining on a site's own photos is how that goes higher. Per-class metrics are in `services/ai-physics/weights/model_card.json`.
 - **Published figures are labelled as published.** The Model Lab also lists third-party results from the original Kaggle study (ResNet-50 91.38%, soft-voting ensemble 90.23%, EfficientNet-B0 87.93%, SVM 71.84%, custom CNN 51.15%). They are context from another study on the same dataset, not measurements of this deployment.
 - **The physics is real.** Every efficiency, cell-temperature and derating value comes from the equations above, computed from the numbers that were actually submitted.

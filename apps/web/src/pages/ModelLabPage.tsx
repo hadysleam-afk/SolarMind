@@ -27,10 +27,10 @@ import { api, ModelBenchmark, ModelMetricsState, CrossDatasetResult } from '../a
 import { DemoBadge } from '../components/common/DemoBadge';
 
 /**
- * From services/ai-physics/weights/model_card.json (v2): 75.67% on the 1,015 images of a source
+ * From services/ai-physics/weights/model_card.json (v3): 74.4% on the 117 unique images of a source
  * the model never saw in any form. Only used when the API does not send the cross-dataset block.
  */
-const CROSS_DATASET_FROM_MODEL_CARD: CrossDatasetResult = { accuracy: 75.7, samples: 1015, macroF1: 72.9 };
+const CROSS_DATASET_FROM_MODEL_CARD: CrossDatasetResult = { accuracy: 74.4, samples: 117, macroF1: 60.6 };
 
 const crossDatasetFor = (m: ModelBenchmark): CrossDatasetResult | null => {
   if (m.evaluationSource !== 'MEASURED_HELD_OUT_TEST') return null;

@@ -87,7 +87,7 @@ router.get('/', async (req: Request, res: Response, next: NextFunction) => {
     const deployed = deployedRaw
       ? {
           // The key follows the model the AI service is actually serving.
-          key: `solarmind_mobilenetv3_small_${String(deployedRaw.model_version || 'v2').split('-').pop()}`,
+          key: `solarmind_mobilenetv3_small_${String(deployedRaw.model_version || 'v3').split('-').pop()}`,
           name: deployedRaw.name || 'SolarMind MobileNetV3-Small',
           architecture: deployedRaw.architecture || 'MobileNetV3-Small (fine-tuned, ONNX)',
           // Measured on the held-out test split by the training pipeline.
@@ -105,7 +105,7 @@ router.get('/', async (req: Request, res: Response, next: NextFunction) => {
               : null,
           measuredTestSamples: deployedRaw.measured_test_samples ?? null,
           inputResolution: deployedRaw.input_resolution || '224x224 RGB',
-          weightsFile: deployedRaw.weights_file || 'solarmind_mobilenetv3_small_v2.onnx',
+          weightsFile: deployedRaw.weights_file || 'solarmind_mobilenetv3_small_v3.onnx',
           parameters: deployedRaw.parameters || '~2.5M',
           description:
             'The classifier actually serving /predict: MobileNetV3-Small fine-tuned on six surface classes and exported to ONNX. Metrics are measured on a held-out test split never used for training or model selection.',
