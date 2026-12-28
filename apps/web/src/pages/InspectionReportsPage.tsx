@@ -63,6 +63,26 @@ export const InspectionReportsPage: React.FC = () => {
     }
   };
   const { id } = useParams<{ id: string }>();
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+
+  // The photo is served behind the same session as the report, so it is fetched rather than
+  // pointed at with an <img src>: a bare URL would arrive without the token.
+  useEffect(() => {
+    let revoked: string | null = null;
+    setPhotoUrl(null);
+    if (!id) return;
+    api
+      .getInspectionImage(id)
+      .then(url => {
+        if (!url) return;
+        revoked = url;
+        setPhotoUrl(url);
+      })
+      .catch(() => setPhotoUrl(null));
+    return () => {
+      if (revoked) URL.revokeObjectURL(revoked);
+    };
+  }, [id]);
   const { t, isRtl } = useLanguage();
   const [report, setReport] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
@@ -335,6 +355,20 @@ export const InspectionReportsPage: React.FC = () => {
             </div>
           </div>
         </div>
+
+        {/* Section 2b: The photograph the report is about */}
+        {photoUrl && (
+          <div className="space-y-3">
+            <h3 className="font-bold text-white print:text-black text-sm uppercase tracking-wider">
+              Inspection photograph
+            </h3>
+            <img
+              src={photoUrl}
+              alt="Inspection photograph"
+              className="w-full max-h-[420px] object-contain rounded-xl border border-solar-navy-border print:border-gray-300 bg-solar-navy-deep print:bg-white"
+            />
+          </div>
+        )}
 
         {/* Section 3: Coupled Physical Telemetry */}
         {report.physicalTelemetry && (

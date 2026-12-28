@@ -38,3 +38,7 @@ export const readStoredImage = (imagePath: string | null | undefined): StoredIma
     return null;
   }
 };
+
+/** Mime type for a file name, or null when the format is one we cannot serve or embed. */
+export const mimeForFilename = (filename: string): string | null =>
+  IMAGE_CONTENT_TYPES[path.extname(filename).toLowerCase()] ?? null;

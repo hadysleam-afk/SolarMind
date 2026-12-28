@@ -181,6 +181,22 @@ router.post(
         },
       });
 
+      // The photo also goes into the database. The upload directory is wiped by every
+      // deploy on a free instance, and a report whose photograph has vanished describes a
+      // defect it cannot show.
+      try {
+        await prisma.inspectionImage.create({
+          data: {
+            inspectionId: inspection.id,
+            data: fs.readFileSync(req.file.path),
+            mime: req.file.mimetype,
+          },
+        });
+      } catch (imageErr: any) {
+        // The inspection itself is already stored; a failed copy must not undo it.
+        console.warn(`[inspections] could not store the image for ${inspection.id}: ${imageErr.message}`);
+      }
+
       // 3. Persist Prediction
       const prediction = await prisma.prediction.create({
         data: {
@@ -398,7 +414,7 @@ router.get('/:id/image', authenticate, requireOrg, async (req: OrgRequest, res: 
   try {
     const inspection = await prisma.inspection.findFirst({
       where: { id: req.params.id, ...inspectionScope(req.org!.id) },
-      select: { imagePath: true },
+      select: { id: true, imagePath: true },
     });
 
     if (!inspection) {
@@ -409,15 +425,26 @@ router.get('/:id/image', authenticate, requireOrg, async (req: OrgRequest, res: 
     const filename = path.basename(inspection.imagePath);
     const filePath = path.resolve(UPLOAD_DIR, filename);
 
-    if (!fs.existsSync(filePath)) {
-      return notFound(res, 'Inspection image');
+    const sendHeaders = (contentType: string) => {
+      res.setHeader('Content-Type', contentType);
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.setHeader('Content-Disposition', `inline; filename="${filename.replace(/[^A-Za-z0-9._-]/g, '_')}"`);
+    };
+
+    if (fs.existsSync(filePath)) {
+      sendHeaders(IMAGE_CONTENT_TYPES[path.extname(filename).toLowerCase()] || 'application/octet-stream');
+      return res.sendFile(filePath);
     }
 
-    const contentType = IMAGE_CONTENT_TYPES[path.extname(filename).toLowerCase()] || 'application/octet-stream';
-    res.setHeader('Content-Type', contentType);
-    res.setHeader('Cache-Control', 'private, no-store');
-    res.setHeader('Content-Disposition', `inline; filename="${filename.replace(/[^A-Za-z0-9._-]/g, '_')}"`);
-    return res.sendFile(filePath);
+    // The file is gone from disk (a redeploy clears it), so fall back to the copy stored with
+    // the record.
+    const stored = await prisma.inspectionImage.findUnique({ where: { inspectionId: inspection.id } });
+    if (stored) {
+      sendHeaders(stored.mime);
+      return res.end(Buffer.from(stored.data));
+    }
+
+    return notFound(res, 'Inspection image');
   } catch (err) {
     next(err);
   }

@@ -159,9 +159,21 @@ model Inspection {
   prediction   Prediction?
   measurements Measurement[]
   workOrders   WorkOrder[]
+  image        InspectionImage?
 
   @@index([orgId])
   @@map("inspections")
+}
+
+/// The photo behind an inspection, kept in the database so it survives a redeploy.
+model InspectionImage {
+  inspectionId String     @id
+  inspection   Inspection @relation(fields: [inspectionId], references: [id], onDelete: Cascade)
+  data         Bytes
+  mime         String
+  createdAt    DateTime   @default(now())
+
+  @@map("inspection_images")
 }
 
 model Prediction {

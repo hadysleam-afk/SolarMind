@@ -529,6 +529,15 @@ export const api = {
     };
   },
 
+  /** The inspection photo as a local object URL, or null when the record has none. */
+  async getInspectionImage(inspectionId: string): Promise<string | null> {
+    const res = await fetch(`${API_BASE}/inspections/${encodeURIComponent(inspectionId)}/image`, {
+      headers: authHeaders(),
+    });
+    if (!res.ok) return null;
+    return URL.createObjectURL(await res.blob());
+  },
+
   async getWorkOrders(query: { status?: string; assigneeId?: string; siteId?: string; overdue?: boolean; openOnly?: boolean } = {}): Promise<any> {
     const params = new URLSearchParams();
     if (query.status) params.set('status', query.status);

@@ -177,8 +177,13 @@ router.get('/inspection/:id/pdf', authenticate, requireOrg, async (req: OrgReque
     const timeZone = tz && isTimeZone(tz) ? tz : undefined;
 
     // The photo is the evidence the rest of the report describes; without it the record does
-    // not support a warranty claim. It is read here, where the upload directory is known.
-    const image = readStoredImage(report.imagePath);
+    // not support a warranty claim. The upload directory is cleared by a redeploy, so the copy
+    // stored with the record is the one that lasts.
+    const onDisk = readStoredImage(report.imagePath);
+    const stored = onDisk
+      ? null
+      : await prisma.inspectionImage.findUnique({ where: { inspectionId: report.inspectionId } });
+    const image = onDisk ?? (stored ? { data: Buffer.from(stored.data), mime: stored.mime } : null);
 
     const pdf = await renderInspectionReportPdf(
       { ...report, organization: { name: req.org!.name } },
