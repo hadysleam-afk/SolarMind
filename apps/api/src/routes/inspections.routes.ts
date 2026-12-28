@@ -57,11 +57,13 @@ const upload = multer({
  * is one trial per connection per day, plus a daily ceiling for the shared free AI instance
  * so a crowd or a script cannot drain it.
  */
+// A request only spends the visitor's trial when it carries a photo: an empty or broken
+// upload answers without a model run, so it must not cost them their one shot.
 const trialPerVisitor = rateLimit({
   name: 'inspection-trial-visitor',
   windowMs: 24 * 60 * 60 * 1000,
   max: 1,
-  key: clientIp,
+  key: (req: Request) => (req.file ? clientIp(req) : null),
   message: 'This connection has already used its one free trial. Sign in to run more inspections.',
 });
 
@@ -73,13 +75,23 @@ const trialPerDay = rateLimit({
   message: 'The free trial is busy today. Sign in to run your own inspections.',
 });
 
+/** The caps sit after the upload, so a refused request leaves its photo on disk; this removes it. */
+const discardPhotoWhenRefused = (req: Request, res: Response, next: NextFunction) => {
+  res.on('finish', () => {
+    if (res.statusCode === 429 && req.file?.path) {
+      fs.unlink(req.file.path, () => undefined);
+    }
+  });
+  next();
+};
+
 // POST /api/v1/inspections/trial - one real inference, nothing saved
 router.post(
   '/trial',
-  // Both caps run before the upload, so a refused request never touches the disk.
+  upload.single('image'),
+  discardPhotoWhenRefused,
   trialPerVisitor,
   trialPerDay,
-  upload.single('image'),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       if (!req.file) {
