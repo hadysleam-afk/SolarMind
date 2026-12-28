@@ -176,7 +176,9 @@ export const PhysicsLabPage: React.FC = () => {
     }, 300);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [voltage, current, irradiance, panelArea, ambientTemp, noct, tempCoeff]);
+    // The module's datasheet Pmax arrives a moment after the first paint; without it here the
+    // screen keeps the answer worked out from the placeholder 400 W while the field says 440 W.
+  }, [voltage, current, irradiance, panelArea, ambientTemp, noct, tempCoeff, ratedPower]);
 
   return (
     <div className="space-y-8">
