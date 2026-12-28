@@ -140,9 +140,12 @@ ONNX agreement with PyTorch: 261/261 on the held-out test images; CPU latency
 | Cross-source test | 70.94% | 74.36% |
 
 v3 is better on everything that looks like a real photograph from a real site, and
-worse on the one split drawn from the same source v2 trained on with roughly three
-times more of that data. That is a data-volume effect on a single source family,
-not a capability v2 has and v3 lacks.
+worse on the one split drawn from the same source v2 trained on with far more of
+that data: v2's model card reports 1,578 UCI images in its corpus, while the only
+free mirrors of that set reachable here hold 885, of which 485 end up in v3's
+training split. That points at a data-volume effect on a single source family
+rather than a capability v2 has and v3 lacks - but the exact size of v2's copy of
+that source could not be verified, so treat the explanation as the likely one.
 
 ## 6. What still gets confused
 
