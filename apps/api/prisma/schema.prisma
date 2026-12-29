@@ -15,6 +15,9 @@ model User {
   passwordHash String
   name         String
   role         String   @default("ENGINEER") // ADMIN, ENGINEER, VIEWER
+  /// Bumped when every token already issued to this account must stop working: on sign-out
+  /// and on a password change. A token carries the version it was issued with.
+  tokenVersion Int      @default(0)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -136,6 +139,7 @@ model SolarPanel {
   maintenance  MaintenanceRecord[]
   workOrders   WorkOrder[]
 
+  @@unique([id, orgId])
   @@index([orgId])
   @@map("solar_panels")
 }
@@ -197,7 +201,9 @@ model Prediction {
 model Measurement {
   id                String       @id @default(uuid())
   panelId           String
-  panel             SolarPanel   @relation(fields: [panelId], references: [id], onDelete: Cascade)
+  /// The panel is referenced together with the company, so a reading cannot point at a
+  /// panel belonging to another company even by a direct database write.
+  panel             SolarPanel   @relation(fields: [panelId, orgId], references: [id, orgId], onDelete: Cascade)
   orgId             String
   org               Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
   inspectionId      String?
