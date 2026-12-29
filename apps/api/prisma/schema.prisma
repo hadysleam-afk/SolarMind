@@ -1,0 +1,411 @@
+// Prisma Schema for SolarMind AI
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String
+  name         String
+  role         String   @default("ENGINEER") // ADMIN, ENGINEER, VIEWER
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  sites       SolarSite[]
+  inspections Inspection[]
+  maintenance MaintenanceRecord[]
+  membership  Membership?
+  assignedWorkOrders WorkOrder[]      @relation("WorkOrderAssignee")
+  createdWorkOrders  WorkOrder[]      @relation("WorkOrderCreator")
+  workOrderEvents    WorkOrderEvent[]
+  workOrderPhotos    WorkOrderPhoto[]
+
+  @@map("users")
+}
+
+/// A company (tenant). Every record that belongs to a company carries its orgId.
+model Organization {
+  id        String   @id @default(uuid())
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  /// Commercial state. `plan` is the plan the company is entitled to right now;
+  /// `requestedPlan` is a plan they asked for and that waits for a manual activation.
+  plan               String    @default("TRIAL") // TRIAL, STARTER, GROWTH, ENTERPRISE
+  subscriptionStatus String    @default("TRIALING") // TRIALING, ACTIVE, PAST_DUE, CANCELED
+  trialEndsAt        DateTime?
+  currentPeriodStart DateTime?
+  currentPeriodEnd   DateTime?
+  requestedPlan      String?
+  /// Who we invoice, when it is not the owner's own address.
+  billingEmail       String?
+  billingNote        String?
+
+  memberships   Membership[]
+  invitations   Invitation[]
+  sites         SolarSite[]
+  panels        SolarPanel[]
+  inspections   Inspection[]
+  measurements  Measurement[]
+  maintenance   MaintenanceRecord[]
+  siteEconomics SiteEconomics[]
+  workOrders    WorkOrder[]
+  workOrderEvents WorkOrderEvent[]
+  workOrderPhotos WorkOrderPhoto[]
+  invoices      Invoice[]
+
+  @@map("organizations")
+}
+
+/// One user belongs to one organization, with a role inside that organization.
+/// The global User.role stays for the legacy single-company deployment.
+model Membership {
+  id        String       @id @default(uuid())
+  userId    String       @unique
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orgId     String
+  org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  role      String       @default("TECHNICIAN") // OWNER, ADMIN, ENGINEER, TECHNICIAN
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  @@unique([orgId, userId])
+  @@index([orgId])
+  @@map("memberships")
+}
+
+/// An invitation to join an organization.
+///
+/// The only way in is the single-use token: the invitee opens the link, sets their own
+/// password, and lands in the company at exactly the invited role. Knowing somebody's
+/// email address is not enough to take their seat, which is why registration no longer
+/// claims an invitation by email address.
+model Invitation {
+  id              String       @id @default(uuid())
+  orgId           String
+  org             Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  email           String
+  role            String       @default("TECHNICIAN") // ADMIN, ENGINEER, TECHNICIAN
+  invitedByUserId String?
+  /// SHA-256 of the invite token. The token itself is shown once, to the person inviting.
+  tokenHash       String?      @unique
+  expiresAt       DateTime?
+  revokedAt       DateTime?
+  acceptedAt      DateTime?
+  acceptedByUserId String?
+  createdAt       DateTime     @default(now())
+
+  @@unique([orgId, email])
+  @@index([email])
+  @@map("invitations")
+}
+
+/// What a company owes. There is no card checkout in this build: an invoice is issued
+/// here, and the company pays it by bank transfer and asks for the plan to be switched
+/// on. Nothing is ever charged automatically.
+model Invoice {
+  id          String       @id @default(uuid())
+  orgId       String
+  org         Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  number      String       @unique
+  plan        String
+  periodStart DateTime
+  periodEnd   DateTime
+  amount      Float?
+  currency    String       @default("USD")
+  status      String       @default("DUE") // DUE, PAID, VOID
+  issuedAt    DateTime     @default(now())
+  dueAt       DateTime?
+  paidAt      DateTime?
+  note        String?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@unique([orgId, periodStart, plan])
+  @@index([orgId])
+  @@map("invoices")
+}
+
+model SolarSite {
+  id               String       @id @default(uuid())
+  name             String
+  location         String
+  latitude         Float?
+  longitude        Float?
+  capacityKw       Float
+  installationDate DateTime
+  notes            String?
+  userId           String
+  user             User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orgId            String
+  org              Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  panels    SolarPanel[]
+  economics SiteEconomics?
+  workOrders WorkOrder[]
+
+  @@index([orgId])
+  @@map("solar_sites")
+}
+
+model SolarPanel {
+  id              String       @id @default(uuid())
+  siteId          String
+  site            SolarSite    @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  orgId           String
+  org             Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  panelCode       String       @unique
+  manufacturer    String
+  modelNumber     String
+  ratedPowerWatts Float        @default(400.0)
+  ratedVmp        Float        @default(41.0)
+  ratedImp        Float        @default(9.76)
+  ratedVoc        Float        @default(49.5)
+  ratedIsc        Float        @default(10.3)
+  surfaceAreaM2   Float        @default(1.95)
+  tempCoeffPmax   Float        @default(-0.38) // %/°C
+  status          String       @default("ACTIVE") // ACTIVE, MAINTENANCE, DEGRADED, INACTIVE
+  installedAt     DateTime     @default(now())
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  inspections  Inspection[]
+  measurements Measurement[]
+  maintenance  MaintenanceRecord[]
+  workOrders   WorkOrder[]
+
+  @@index([orgId])
+  @@map("solar_panels")
+}
+
+model Inspection {
+  id               String       @id @default(uuid())
+  panelId          String
+  panel            SolarPanel   @relation(fields: [panelId], references: [id], onDelete: Cascade)
+  userId           String
+  user             User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orgId            String
+  org              Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  inspectionDate   DateTime     @default(now())
+  imagePath        String
+  originalFilename String
+  notes            String?
+  status           String       @default("COMPLETED") // COMPLETED, REVIEW_NEEDED, FLAGGED
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  prediction   Prediction?
+  measurements Measurement[]
+  workOrders   WorkOrder[]
+  image        InspectionImage?
+
+  @@index([orgId])
+  @@map("inspections")
+}
+
+/// The photo behind an inspection, kept in the database so it survives a redeploy.
+model InspectionImage {
+  inspectionId String     @id
+  inspection   Inspection @relation(fields: [inspectionId], references: [id], onDelete: Cascade)
+  data         Bytes
+  mime         String
+  createdAt    DateTime   @default(now())
+
+  @@map("inspection_images")
+}
+
+model Prediction {
+  id                String     @id @default(uuid())
+  inspectionId      String     @unique
+  inspection        Inspection @relation(fields: [inspectionId], references: [id], onDelete: Cascade)
+  modelName         String
+  modelArchitecture String
+  predictedClass    String // Clean, Bird-Drop, Dusty, Snow-Covered, Electrical-Damage, Physical-Damage
+  classIndex        Int
+  confidence        Float
+  probabilitiesJson String // JSON-encoded dictionary of all 6 classes
+  inferenceTimeMs   Float
+  isMock            Boolean    @default(false)
+  statusNote        String?
+  createdAt         DateTime   @default(now())
+
+  @@map("predictions")
+}
+
+model Measurement {
+  id                String       @id @default(uuid())
+  panelId           String
+  panel             SolarPanel   @relation(fields: [panelId], references: [id], onDelete: Cascade)
+  orgId             String
+  org               Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  inspectionId      String?
+  inspection        Inspection?  @relation(fields: [inspectionId], references: [id], onDelete: SetNull)
+  voltage           Float // Volts
+  current           Float // Amps
+  irradiance        Float // W/m²
+  ambientTemp       Float        @default(25.0) // °C
+  // True when the app filled the ambient temperature in rather than the inspector typing it.
+  ambientTempAssumed Boolean     @default(false)
+  cellTemp          Float? // Estimated/measured °C
+  // The physics service may be asleep when an inspector uploads. The reading itself is
+  // the field record, so it is stored whatever the calculation did, and the three
+  // calculated figures below are null when it did not answer.
+  electricalPower   Float? // Watts
+  solarInputPower   Float? // Watts
+  efficiencyPercent Float? // %
+  expectedPowerWatts Float? // Watts this module should have produced at these conditions
+  performanceRatio   Float? // measured power / expected power
+  /// COMPUTED when the physics service answered, NOT_COMPUTED when the reading is stored without its maths.
+  calculationStatus  String  @default("COMPUTED")
+  calculationNote    String?
+  isSimulated       Boolean      @default(false)
+  notes             String?
+  measuredAt        DateTime     @default(now())
+  createdAt         DateTime     @default(now())
+
+  @@index([orgId])
+  @@map("measurements")
+}
+
+model MaintenanceRecord {
+  id              String       @id @default(uuid())
+  panelId         String
+  panel           SolarPanel   @relation(fields: [panelId], references: [id], onDelete: Cascade)
+  userId          String
+  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orgId           String
+  org             Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  actionTaken     String
+  findings        String?
+  resolvedStatus  String       @default("RESOLVED") // RESOLVED, IN_PROGRESS, PENDING_PARTS
+  maintenanceDate DateTime     @default(now())
+  createdAt       DateTime     @default(now())
+
+  @@index([orgId])
+  @@map("maintenance_records")
+}
+
+/// What electricity and cleaning cost this site, in the customer's own currency.
+/// Every figure here is entered by the customer; nothing is assumed.
+model SiteEconomics {
+  id                           String       @id @default(uuid())
+  siteId                       String       @unique
+  site                         SolarSite    @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  orgId                        String
+  org                          Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  currency                     String       @default("USD")
+  pricePerKwh                  Float
+  cleaningCostPerVisit         Float
+  specificYieldKwhPerKwpPerDay Float?
+  soilingRatePerDay            Float?
+  currentIntervalDays          Int?
+  createdAt                    DateTime     @default(now())
+  updatedAt                    DateTime     @updatedAt
+
+  @@index([orgId])
+  @@map("site_economics")
+}
+
+model ModelVersion {
+  id                  String   @id @default(uuid())
+  modelKey            String   @unique
+  name                String
+  architecture        String
+  reportedValAccuracy Float
+  description         String
+  weightsFile         String
+  isLoaded            Boolean  @default(false)
+  createdAt           DateTime @default(now())
+
+  @@map("model_versions")
+}
+
+/// A job someone has to do about a defect: who owns it, by when, and what happened.
+/// Every change is appended to work_order_events, so the history is never rewritten.
+model WorkOrder {
+  id             String       @id @default(uuid())
+  orgId          String
+  org            Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  siteId         String
+  site           SolarSite    @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  panelId        String?
+  panel          SolarPanel?  @relation(fields: [panelId], references: [id], onDelete: SetNull)
+  inspectionId   String?
+  inspection     Inspection?  @relation(fields: [inspectionId], references: [id], onDelete: SetNull)
+  title          String
+  description    String?
+  status         String       @default("OPEN")
+  priorityBand   String       @default("MEDIUM")
+  priorityScore  Float?
+  currency       String?
+  predictedClass String?
+  defectSeverity Float?
+  dueDate        DateTime?
+  assigneeId     String?
+  assignee       User?        @relation("WorkOrderAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  createdById    String
+  createdBy      User         @relation("WorkOrderCreator", fields: [createdById], references: [id], onDelete: Cascade)
+  costAmount     Float?
+  costCurrency   String?
+  partsUsed      String?
+  completedAt    DateTime?
+  verifiedAt     DateTime?
+  canceledAt     DateTime?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  events WorkOrderEvent[]
+  photos WorkOrderPhoto[]
+
+  @@index([orgId])
+  @@index([orgId, status])
+  @@index([orgId, assigneeId])
+  @@map("work_orders")
+}
+
+/// One line of the work order's history: who did what, when, and what changed.
+model WorkOrderEvent {
+  id           String    @id @default(uuid())
+  workOrderId  String
+  workOrder    WorkOrder @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+  orgId        String
+  org          Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  actorId      String
+  actor        User      @relation(fields: [actorId], references: [id], onDelete: Cascade)
+  kind         String
+  fromStatus   String?
+  toStatus     String?
+  message      String?
+  metadataJson String?
+  createdAt    DateTime  @default(now())
+
+  @@index([orgId])
+  @@index([workOrderId, createdAt])
+  @@map("work_order_events")
+}
+
+model WorkOrderPhoto {
+  id               String    @id @default(uuid())
+  workOrderId      String
+  workOrder        WorkOrder @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+  orgId            String
+  org              Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  uploadedById     String
+  uploadedBy       User      @relation(fields: [uploadedById], references: [id], onDelete: Cascade)
+  path             String
+  originalFilename String?
+  createdAt        DateTime  @default(now())
+
+  @@index([orgId])
+  @@map("work_order_photos")
+}
