@@ -112,7 +112,24 @@ export class AIServiceClient {
     }
   }
 
+  /**
+   * The health of the model service, cached for a few seconds.
+   *
+   * /api/v1/health is public and sits outside the per-address ceiling on purpose (a
+   * monitor should never be throttled), so without a cache every visitor's page load
+   * would become a request to the Python service.
+   */
+  private healthCache: { at: number; value: { isOnline: boolean; details?: any } } | null = null;
+
   async checkHealth(): Promise<{ isOnline: boolean; details?: any }> {
+    const cached = this.healthCache;
+    if (cached && Date.now() - cached.at < 10_000) return cached.value;
+    const value = await this.readHealth();
+    this.healthCache = { at: Date.now(), value };
+    return value;
+  }
+
+  private async readHealth(): Promise<{ isOnline: boolean; details?: any }> {
     try {
       const res = await this.request('/health', {}, 4000);
       if (res.ok) {
