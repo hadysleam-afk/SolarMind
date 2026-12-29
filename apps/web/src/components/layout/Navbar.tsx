@@ -36,20 +36,34 @@ export const Navbar: React.FC = () => {
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
-  const [serviceOnline, setServiceOnline] = useState<boolean>(true);
+  // null until the service has actually answered: the bar must not claim a status it
+  // has not checked.
+  const [serviceOnline, setServiceOnline] = useState<boolean | null>(null);
   // How far down the page we are, and how far through it: the thin line at the bottom edge
   // of the header and the turning sun both read from this.
   const [scroll, setScroll] = useState({ y: 0, progress: 0 });
   const moreRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    // Health probe to API
-    fetch('/api/v1/health')
-      .then(res => res.json())
-      .then(data => {
-        setServiceOnline(data.aiMicroservice?.online ?? true);
-      })
-      .catch(() => setServiceOnline(false));
+    // Health probe to API, refreshed so a long session does not keep showing yesterday's
+    // status. A missing answer counts as offline, never as online.
+    let cancelled = false;
+    const read = () => {
+      fetch('/api/v1/health')
+        .then(res => res.json())
+        .then(data => {
+          if (!cancelled) setServiceOnline(data.aiMicroservice?.online === true);
+        })
+        .catch(() => {
+          if (!cancelled) setServiceOnline(false);
+        });
+    };
+    read();
+    const timer = window.setInterval(read, 60_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
   }, []);
 
   useEffect(() => {
@@ -235,15 +249,23 @@ export const Navbar: React.FC = () => {
             {/* System Status Pill: the wording only where the row has room for it */}
             <div
               className={`hidden sm:flex items-center gap-1.5 px-2 py-1 rounded-full text-[11px] font-medium border ${
-                serviceOnline
-                  ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
-                  : 'bg-solar-amber/10 text-solar-amber border-solar-amber/30'
+                serviceOnline === null
+                  ? 'bg-slate-500/10 text-slate-400 border-slate-500/30'
+                  : serviceOnline
+                    ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
+                    : 'bg-solar-amber/10 text-solar-amber border-solar-amber/30'
               }`}
-              title={serviceOnline ? 'AI & Physics Microservice is running' : 'Demo Mode Active'}
+              title={
+                serviceOnline === null
+                  ? 'Checking the model service'
+                  : serviceOnline
+                    ? 'AI & Physics Microservice is running'
+                    : 'The model service is not answering'
+              }
             >
-              <Activity className="w-3 h-3 animate-pulse" />
+              <Activity className={`w-3 h-3 ${serviceOnline ? 'animate-pulse' : ''}`} />
               <span className="hidden 2xl:inline whitespace-nowrap">
-                {serviceOnline ? 'FastAPI Online' : 'Mock Demo'}
+                {serviceOnline === null ? 'Checking' : serviceOnline ? 'FastAPI Online' : 'Service Offline'}
               </span>
             </div>
 
@@ -271,11 +293,19 @@ export const Navbar: React.FC = () => {
             {/* User Account / Role Badge */}
             {user && token && (
               <div className="hidden md:flex items-center gap-2 ps-2 border-s border-solar-navy-border min-w-0">
-                <img
-                  src="/hady-avatar.jpg"
-                  alt={user.name}
-                  className="w-7 h-7 rounded-full object-cover border border-solar-teal/40 shrink-0"
-                />
+                {/* The person's own initials: one account must never wear another's photo. */}
+                <div
+                  aria-hidden="true"
+                  className="w-7 h-7 rounded-full shrink-0 border border-solar-teal/40 bg-solar-teal/15 text-solar-teal text-[10px] font-bold flex items-center justify-center"
+                >
+                  {user.name
+                    .split('(')[0]
+                    .trim()
+                    .split(/\s+/)
+                    .slice(0, 2)
+                    .map(part => part.charAt(0).toUpperCase())
+                    .join('')}
+                </div>
                 <div className="text-start text-xs leading-none min-w-0">
                   <p className="font-semibold text-white max-w-[100px] truncate" title={user.name}>
                     {user.name.split('(')[0].trim()}
