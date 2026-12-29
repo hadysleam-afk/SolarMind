@@ -363,6 +363,393 @@ export const api = {
     if (query.predictedClass) params.set('predictedClass', query.predictedClass);
     if (query.status) params.set('status', query.status);
     if (query.limit) params.set('limit', String(query.limit));
+ * SolarMind AI - Web API Client
+ * Interfaces with Node.js Express API with graceful fallback to realistic simulated demo state.
+ */
+
+import { demoCleaningPayload, demoPrioritiesPayload } from '../lib/demoData';
+
+const API_BASE = '/api/v1';
+
+/** The session token stored at sign-in, so every request carries the signed-in identity. */
+export const getStoredToken = (): string | null => {
+  try {
+    return localStorage.getItem('solarmind_token');
+  } catch {
+    return null;
+  }
+};
+
+const authHeaders = (extra: Record<string, string> = {}): Record<string, string> => {
+  const token = getStoredToken();
+  return token ? { ...extra, Authorization: `Bearer ${token}` } : extra;
+};
+
+export interface InspectionHistoryItem {
+  id: string;
+  inspectionDate: string;
+  status: string;
+  originalFilename: string;
+  imagePath: string;
+  notes: string | null;
+  panel: {
+    id: string;
+    panelCode: string;
+    manufacturer?: string;
+    modelNumber?: string;
+    site: { id: string; name: string };
+  };
+  user?: { id: string; name: string; email: string; role: string } | null;
+  prediction: {
+    predictedClass: string;
+    confidence: number;
+    isMock: boolean;
+    modelName: string;
+    probabilities: Record<string, number>;
+  } | null;
+  latestMeasurement: any | null;
+}
+
+export interface InspectionHistoryQuery {
+  mine?: boolean;
+  panelId?: string;
+  predictedClass?: string;
+  status?: string;
+  limit?: number;
+  page?: number;
+}
+
+export interface OverviewData {
+  registeredPanels: number;
+  registeredSites: number;
+  completedInspections: number;
+  classDistribution: Record<string, number>;
+  mockPredictionsCount: number;
+  realPredictionsCount: number;
+  averageEfficiencyPercent: number;
+  totalMonitoredPowerKw: number;
+  recentInspections: Array<{
+    id: string;
+    panelCode: string;
+    siteName: string;
+    inspectionDate: string;
+    predictedClass: string;
+    confidence: number;
+    status: string;
+    isMock: boolean;
+  }>;
+  systemStatus: {
+    aiServiceOnline: boolean;
+    databaseStatus: string;
+    isDemoMode: boolean;
+  };
+}
+
+export interface PhysicsParams {
+  voltage: number;
+  current: number;
+  irradiance: number;
+  panel_area: number;
+  ambient_temp?: number;
+  noct?: number;
+  temp_coefficient?: number;
+  /** Datasheet Pmax at STC, for expected power and the performance ratio. */
+  rated_power_watts?: number;
+}
+
+export interface PhysicsResult {
+  electrical_power_watts: number;
+  electrical_power_kw: number;
+  solar_input_power_watts: number;
+  solar_input_power_kw: number;
+  instantaneous_efficiency_percent: number;
+  cell_temperature_celsius: number;
+  temperature_factor: number;
+  stc_equivalent_power_watts: number;
+  stc_equivalent_efficiency_percent: number;
+  thermal_loss_watts: number;
+  expected_power_watts: number | null;
+  performance_ratio: number | null;
+  is_physically_viable: boolean;
+  exceeds_shockley_queisser: boolean;
+  notes: string[];
+}
+
+export interface CrossDatasetResult {
+  accuracy: number | null;
+  macroF1?: number | null;
+  samples?: number | null;
+  description?: string | null;
+}
+
+export interface ModelBenchmark {
+  key: string;
+  name: string;
+  architecture: string;
+  /** Accuracy shown in the chart. Held-out test accuracy for the deployed model. */
+  reportedValAccuracy: number;
+  inputResolution: string;
+  weightsFile: string;
+  parameters: string;
+  description: string;
+  strengths: string;
+  limitations: string;
+  weightsPresent: boolean;
+  runtimeMode: string;
+  /** MEASURED_HELD_OUT_TEST for our model, EXTERNAL_LITERATURE for published figures. */
+  evaluationSource?: string;
+  measuredTestAccuracy?: number | null;
+  measuredTestMacroF1?: number | null;
+  measuredTestSamples?: number | null;
+  /** Measured on a whole source the model never saw in training, when the API sends it. */
+  crossDataset?: CrossDatasetResult | null;
+  modelVersion?: string;
+  dataset?: string | null;
+  license?: string | null;
+  licenseNote?: string | null;
+  perClassTest?: Record<string, any> | null;
+}
+
+export type ModelMetricsState = 'available' | 'deployed_unavailable' | 'service_unavailable';
+
+export interface ModelsResult {
+  models: ModelBenchmark[];
+  state: ModelMetricsState;
+}
+
+export const api = {
+  async getOverview(): Promise<OverviewData> {
+    try {
+      const res = await fetch(`${API_BASE}/analytics/overview`, { headers: authHeaders() });
+      if (res.ok) {
+        const json = await res.json();
+        return json.data;
+      }
+    } catch (e) {
+      console.warn('API getOverview failed, using fallback state');
+    }
+
+    return {
+      registeredPanels: 142,
+      registeredSites: 4,
+      completedInspections: 89,
+      classDistribution: {
+        Clean: 38,
+        'Bird-Drop': 14,
+        Dusty: 22,
+        'Snow-Covered': 6,
+        'Electrical-Damage': 5,
+        'Physical-Damage': 4,
+      },
+      mockPredictionsCount: 89,
+      realPredictionsCount: 0,
+      averageEfficiencyPercent: 19.8,
+      totalMonitoredPowerKw: 72.4,
+      recentInspections: [
+        {
+          id: 'ins-01',
+          panelCode: 'HEL-STR01-MOD01',
+          siteName: 'Helios Array Phase 1',
+          inspectionDate: new Date().toISOString(),
+          predictedClass: 'Clean',
+          confidence: 0.942,
+          status: 'COMPLETED',
+          isMock: true,
+        },
+        {
+          id: 'ins-02',
+          panelCode: 'NOOR-BLK-A04',
+          siteName: 'Noor Oasis Complex',
+          inspectionDate: new Date(Date.now() - 3600000 * 4).toISOString(),
+          predictedClass: 'Dusty',
+          confidence: 0.887,
+          status: 'REVIEW_NEEDED',
+          isMock: true,
+        },
+        {
+          id: 'ins-03',
+          panelCode: 'NOOR-BLK-B12',
+          siteName: 'Noor Oasis Complex',
+          inspectionDate: new Date(Date.now() - 3600000 * 9).toISOString(),
+          predictedClass: 'Electrical-Damage',
+          confidence: 0.863,
+          status: 'FLAGGED',
+          isMock: true,
+        },
+      ],
+      systemStatus: {
+        aiServiceOnline: true,
+        databaseStatus: 'CONNECTED',
+        isDemoMode: true,
+      },
+    };
+  },
+
+  async getModels(): Promise<ModelsResult> {
+    try {
+      const res = await fetch(`${API_BASE}/models`, { headers: authHeaders() });
+      if (res.ok) {
+        const json = await res.json();
+        const models: ModelBenchmark[] = json.data?.models || [];
+        // Only the deployed entry carries measurements of this deployment. Without it the list
+        // holds published third-party figures, which must never stand in for our own numbers.
+        const hasDeployed = models.some(m => m.evaluationSource === 'MEASURED_HELD_OUT_TEST');
+        return { models, state: hasDeployed ? 'available' : 'deployed_unavailable' };
+      }
+    } catch {
+      // No offline catalogue: model metrics are only ever shown from the live service.
+    }
+
+    return { models: [], state: 'service_unavailable' };
+  },
+
+  async calculatePhysics(params: PhysicsParams): Promise<PhysicsResult> {
+    const res = await fetch(`${API_BASE}/physics/calculate`, {
+      method: 'POST',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(params),
+    });
+    if (!res.ok) {
+      // The maths lives in one place (the physics service). Re-solving it in the browser is
+      // what made the screen and the API disagree before, so an outage is reported instead.
+      const body = await res.json().catch(() => ({}));
+      throw new Error(body?.error || 'The physics service is not reachable right now.');
+    }
+    const json = await res.json();
+    return json.data;
+  },
+
+  async simulateCurves(params: any): Promise<any> {
+    const res = await fetch(`${API_BASE}/physics/simulate-curves`, {
+      method: 'POST',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(params),
+    });
+    if (!res.ok) {
+      // Same rule as the physics call: the curve is modelled in one place only.
+      const body = await res.json().catch(() => ({}));
+      throw new Error(body?.error || 'The physics service is not reachable right now.');
+    }
+    const json = await res.json();
+    return json.data;
+  },
+
+  /**
+   * A labelled sample result for the read-only demo. No request leaves the page,
+   * no model runs, nothing is stored, and the note says so.
+   */
+  runDemoInspection() {
+    return {
+      inspection: {
+        id: `demo-${Date.now()}`,
+        status: 'DEMO',
+        inspectionDate: new Date().toISOString(),
+        prediction: {
+          predictedClass: 'Dusty',
+          confidence: 0.887,
+          probabilities: {
+            Clean: 0.041,
+            'Bird-Drop': 0.015,
+            Dusty: 0.887,
+            'Snow-Covered': 0.004,
+            'Electrical-Damage': 0.028,
+            'Physical-Damage': 0.025,
+          },
+          isMock: true,
+          modelName: 'Demo output (the trained model did not run)',
+          statusNote: 'DEMO_SAMPLE: a fixed sample answer for the read-only demo. No model ran and nothing was saved.',
+        },
+      },
+    };
+  },
+
+  /**
+   * One real inference for a visitor without an account.
+   *
+   * The server runs the deployed model and stores nothing, so the answer is shown on the
+   * page and never appears in a history or a report. A 429 means the visitor's one trial
+   * for today is already used; the message says so and the caller shows it as it is.
+   */
+  async runTrialInspection(formData: FormData): Promise<any> {
+    const res = await fetch(`${API_BASE}/inspections/trial`, {
+      method: 'POST',
+      body: formData,
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      const error: any = new Error(
+        json?.error || `The model did not answer (HTTP ${res.status}).`
+      );
+      error.status = res.status;
+      throw error;
+    }
+    return json?.data;
+  },
+
+  async submitInspection(formData: FormData): Promise<{ data: any; offline: boolean }> {
+    try {
+      const res = await fetch(`${API_BASE}/inspections`, {
+        method: 'POST',
+        headers: authHeaders(),
+        body: formData,
+      });
+      if (res.ok) {
+        const json = await res.json();
+        return { data: json.data, offline: false };
+      }
+      const errorBody = await res.json().catch(() => null);
+      throw new Error(errorBody?.error || `Inspection request failed (HTTP ${res.status})`);
+    } catch (err) {
+      if (err instanceof Error && err.message && !err.message.includes('fetch')) {
+        throw err;
+      }
+      // Network failure only: fall back to a clearly labelled client-side simulation.
+    }
+
+    // Client-side simulation fallback
+    const chosen = 'Dusty';
+    return {
+      offline: true,
+      data: {
+        inspection: {
+          id: `ins-${Date.now()}`,
+          status: 'REVIEW_NEEDED',
+          inspectionDate: new Date().toISOString(),
+          prediction: {
+            predictedClass: chosen,
+            confidence: 0.887,
+            probabilities: {
+              Clean: 0.041,
+              'Bird-Drop': 0.015,
+              Dusty: 0.887,
+              'Snow-Covered': 0.004,
+              'Electrical-Damage': 0.028,
+              'Physical-Damage': 0.025,
+            },
+            isMock: true,
+            statusNote: 'DEMO_MOCK_MODE (Demo simulation - API unreachable, nothing saved)',
+          },
+        },
+      },
+    };
+  },
+
+  /**
+   * Persisted inspection history. `mine: true` asks the API for the signed-in
+   * user's own readings only; without it the whole site history is returned.
+   */
+  async getInspections(query: InspectionHistoryQuery = {}): Promise<{
+    inspections: InspectionHistoryItem[];
+    total: number;
+    totalPages: number;
+    page: number;
+  }> {
+    const params = new URLSearchParams();
+    if (query.mine) params.set('mine', 'true');
+    if (query.panelId) params.set('panelId', query.panelId);
+    if (query.predictedClass) params.set('predictedClass', query.predictedClass);
+    if (query.status) params.set('status', query.status);
+    if (query.limit) params.set('limit', String(query.limit));
     if (query.page) params.set('page', String(query.page));
 
     const qs = params.toString();
@@ -623,7 +1010,10 @@ export const api = {
     return json.data;
   },
 
-  async inviteMember(email: string, role: string): Promise<{ ok: boolean; error?: string; message?: string }> {
+  async inviteMember(
+    email: string,
+    role: string
+  ): Promise<{ ok: boolean; error?: string; message?: string; inviteUrl?: string }> {
     try {
       const res = await fetch(`${API_BASE}/org/members/invite`, {
         method: 'POST',
@@ -632,7 +1022,7 @@ export const api = {
       });
       const json = await res.json().catch(() => null);
       if (!res.ok) return { ok: false, error: json?.error || `Invite failed (HTTP ${res.status})` };
-      return { ok: true, message: json?.message };
+      return { ok: true, message: json?.message, inviteUrl: json?.data?.inviteUrl };
     } catch {
       return { ok: false, error: 'The API is unreachable, so the invitation was not created.' };
     }
