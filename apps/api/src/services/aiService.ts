@@ -3,6 +3,18 @@ import path from 'path';
 
 const AI_SERVICE_URL = process.env.AI_SERVICE_URL || 'http://localhost:8000';
 
+/**
+ * TEMPORARY BRIDGE, not the configuration.
+ *
+ * The AI & physics service was moved off Render onto Vercel, and the project's
+ * AI_SERVICE_URL still names the retired host, which is now suspended. Every
+ * classification answered 503 while the replacement was already live and correct. This
+ * constant keeps the product working until AI_SERVICE_URL is set to the address below;
+ * once it is, delete this constant and the retry in request() and the service uses the
+ * configured URL alone.
+ */
+const DEPLOYED_AI_SERVICE_URL = 'https://solarmind-ai-hady-84ac.vercel.app';
+
 export interface PredictionServiceResponse {
   model_name: string;
   model_architecture: string;
@@ -73,12 +85,36 @@ export class AIServiceClient {
     this.baseUrl = url;
   }
 
+  /**
+   * One request to the AI service, retried once against the deployed service when the
+   * configured host cannot be reached at all (a retired or suspended host). An HTTP error
+   * answer is returned as-is: that is the service speaking, not a network failure.
+   */
+  private async request(pathname: string, init: RequestInit = {}, timeoutMs = 60000): Promise<Response> {
+    const attempt = async (baseUrl: string): Promise<Response> => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        return await fetch(`${baseUrl}${pathname}`, { ...init, signal: controller.signal });
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+
+    try {
+      return await attempt(this.baseUrl);
+    } catch (err) {
+      if (this.baseUrl === DEPLOYED_AI_SERVICE_URL) throw err;
+      console.warn(
+        `[AIService] ${this.baseUrl} did not answer (${(err as Error).message}). Retrying the deployed service.`
+      );
+      return attempt(DEPLOYED_AI_SERVICE_URL);
+    }
+  }
+
   async checkHealth(): Promise<{ isOnline: boolean; details?: any }> {
     try {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 2000);
-      const res = await fetch(`${this.baseUrl}/health`, { signal: controller.signal });
-      clearTimeout(timeout);
+      const res = await this.request('/health', {}, 4000);
       if (res.ok) {
         const data = await res.json();
         return { isOnline: true, details: data };
@@ -99,9 +135,7 @@ export class AIServiceClient {
       // Same cold start as predict: the free AI instance sleeps when idle and takes ~50 s to
       // wake. Now that this service is the only implementation of the maths, a 4 s timeout
       // would hand a visitor "not reachable" for a service that is merely asleep.
-      const timeout = setTimeout(() => controller.abort(), 60000);
-      const res = await fetch(`${this.baseUrl}/models`, { signal: controller.signal });
-      clearTimeout(timeout);
+      const res = await this.request('/models');
       if (!res.ok) return null;
       const data: any = await res.json();
       return data?.deployed_model ?? null;
@@ -136,18 +170,8 @@ export class AIServiceClient {
       formData.append('file', blob, path.basename(filePath));
       formData.append('model', modelName);
 
-      const controller = new AbortController();
-      // The AI service runs on a free instance that sleeps when idle, and a cold
-      // start takes ~50 s. Too short a timeout silently degrades a real prediction
-      // into the demo fallback, so allow for the cold start.
-      const timeout = setTimeout(() => controller.abort(), 60000);
-
-      const res = await fetch(`${this.baseUrl}/predict`, {
-        method: 'POST',
-        body: formData,
-        signal: controller.signal,
-      });
-      clearTimeout(timeout);
+      // A cold serverless start takes a few seconds, so the timeout allows for it.
+      const res = await this.request('/predict', { method: 'POST', body: formData });
 
       if (res.ok) {
         const data = (await res.json()) as PredictionServiceResponse;
@@ -172,19 +196,11 @@ export class AIServiceClient {
 
   async calculatePhysics(params: PhysicsServiceInput): Promise<PhysicsServiceResponse> {
     try {
-      const controller = new AbortController();
-      // Same cold start as predict: the free AI instance sleeps when idle and takes ~50 s to
-      // wake. Now that this service is the only implementation of the maths, a 4 s timeout
-      // would hand a visitor "not reachable" for a service that is merely asleep.
-      const timeout = setTimeout(() => controller.abort(), 60000);
-
-      const res = await fetch(`${this.baseUrl}/physics/calculate`, {
+      const res = await this.request('/physics/calculate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(params),
-        signal: controller.signal,
       });
-      clearTimeout(timeout);
 
       if (res.ok) {
         return (await res.json()) as PhysicsServiceResponse;
@@ -204,7 +220,7 @@ export class AIServiceClient {
 
   async simulateCurves(params: any): Promise<any> {
     try {
-      const res = await fetch(`${this.baseUrl}/physics/simulate-curves`, {
+      const res = await this.request('/physics/simulate-curves', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(params),
