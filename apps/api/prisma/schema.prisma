@@ -161,6 +161,216 @@ model Inspection {
   workOrders   WorkOrder[]
   image        InspectionImage?
 
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String
+  name         String
+  role         String   @default("ENGINEER") // ADMIN, ENGINEER, VIEWER
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  sites       SolarSite[]
+  inspections Inspection[]
+  maintenance MaintenanceRecord[]
+  membership  Membership?
+  assignedWorkOrders WorkOrder[]      @relation("WorkOrderAssignee")
+  createdWorkOrders  WorkOrder[]      @relation("WorkOrderCreator")
+  workOrderEvents    WorkOrderEvent[]
+  workOrderPhotos    WorkOrderPhoto[]
+
+  @@map("users")
+}
+
+/// A company (tenant). Every record that belongs to a company carries its orgId.
+model Organization {
+  id        String   @id @default(uuid())
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  /// Commercial state. `plan` is the plan the company is entitled to right now;
+  /// `requestedPlan` is a plan they asked for and that waits for a manual activation.
+  plan               String    @default("TRIAL") // TRIAL, STARTER, GROWTH, ENTERPRISE
+  subscriptionStatus String    @default("TRIALING") // TRIALING, ACTIVE, PAST_DUE, CANCELED
+  trialEndsAt        DateTime?
+  currentPeriodStart DateTime?
+  currentPeriodEnd   DateTime?
+  requestedPlan      String?
+  /// Who we invoice, when it is not the owner's own address.
+  billingEmail       String?
+  billingNote        String?
+
+  memberships   Membership[]
+  invitations   Invitation[]
+  sites         SolarSite[]
+  panels        SolarPanel[]
+  inspections   Inspection[]
+  measurements  Measurement[]
+  maintenance   MaintenanceRecord[]
+  siteEconomics SiteEconomics[]
+  workOrders    WorkOrder[]
+  workOrderEvents WorkOrderEvent[]
+  workOrderPhotos WorkOrderPhoto[]
+  invoices      Invoice[]
+
+  @@map("organizations")
+}
+
+/// One user belongs to one organization, with a role inside that organization.
+/// The global User.role stays for the legacy single-company deployment.
+model Membership {
+  id        String       @id @default(uuid())
+  userId    String       @unique
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orgId     String
+  org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  role      String       @default("TECHNICIAN") // OWNER, ADMIN, ENGINEER, TECHNICIAN
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  @@unique([orgId, userId])
+  @@index([orgId])
+  @@map("memberships")
+}
+
+/// An invitation to join an organization.
+///
+/// The only way in is the single-use token: the invitee opens the link, sets their own
+/// password, and lands in the company at exactly the invited role. Knowing somebody's
+/// email address is not enough to take their seat, which is why registration no longer
+/// claims an invitation by email address.
+model Invitation {
+  id              String       @id @default(uuid())
+  orgId           String
+  org             Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  email           String
+  role            String       @default("TECHNICIAN") // ADMIN, ENGINEER, TECHNICIAN
+  invitedByUserId String?
+  /// SHA-256 of the invite token. The token itself is shown once, to the person inviting.
+  tokenHash       String?      @unique
+  expiresAt       DateTime?
+  revokedAt       DateTime?
+  acceptedAt      DateTime?
+  acceptedByUserId String?
+  createdAt       DateTime     @default(now())
+
+  @@unique([orgId, email])
+  @@index([email])
+  @@map("invitations")
+}
+
+/// What a company owes. There is no card checkout in this build: an invoice is issued
+/// here, and the company pays it by bank transfer and asks for the plan to be switched
+/// on. Nothing is ever charged automatically.
+model Invoice {
+  id          String       @id @default(uuid())
+  orgId       String
+  org         Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  number      String       @unique
+  plan        String
+  periodStart DateTime
+  periodEnd   DateTime
+  amount      Float?
+  currency    String       @default("USD")
+  status      String       @default("DUE") // DUE, PAID, VOID
+  issuedAt    DateTime     @default(now())
+  dueAt       DateTime?
+  paidAt      DateTime?
+  note        String?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@unique([orgId, periodStart, plan])
+  @@index([orgId])
+  @@map("invoices")
+}
+
+model SolarSite {
+  id               String       @id @default(uuid())
+  name             String
+  location         String
+  latitude         Float?
+  longitude        Float?
+  capacityKw       Float
+  installationDate DateTime
+  notes            String?
+  userId           String
+  user             User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orgId            String
+  org              Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  panels    SolarPanel[]
+  economics SiteEconomics?
+  workOrders WorkOrder[]
+
+  @@index([orgId])
+  @@map("solar_sites")
+}
+
+model SolarPanel {
+  id              String       @id @default(uuid())
+  siteId          String
+  site            SolarSite    @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  orgId           String
+  org             Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  panelCode       String       @unique
+  manufacturer    String
+  modelNumber     String
+  ratedPowerWatts Float        @default(400.0)
+  ratedVmp        Float        @default(41.0)
+  ratedImp        Float        @default(9.76)
+  ratedVoc        Float        @default(49.5)
+  ratedIsc        Float        @default(10.3)
+  surfaceAreaM2   Float        @default(1.95)
+  tempCoeffPmax   Float        @default(-0.38) // %/°C
+  status          String       @default("ACTIVE") // ACTIVE, MAINTENANCE, DEGRADED, INACTIVE
+  installedAt     DateTime     @default(now())
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  inspections  Inspection[]
+  measurements Measurement[]
+  maintenance  MaintenanceRecord[]
+  workOrders   WorkOrder[]
+
+  @@index([orgId])
+  @@map("solar_panels")
+}
+
+model Inspection {
+  id               String       @id @default(uuid())
+  panelId          String
+  panel            SolarPanel   @relation(fields: [panelId], references: [id], onDelete: Cascade)
+  userId           String
+  user             User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orgId            String
+  org              Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  inspectionDate   DateTime     @default(now())
+  imagePath        String
+  originalFilename String
+  notes            String?
+  status           String       @default("COMPLETED") // COMPLETED, REVIEW_NEEDED, FLAGGED
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  prediction   Prediction?
+  measurements Measurement[]
+  workOrders   WorkOrder[]
+  image        InspectionImage?
+
   @@index([orgId])
   @@map("inspections")
 }
