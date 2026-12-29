@@ -12,15 +12,20 @@ router.get('/overview', authenticate, requireOrg, async (req: OrgRequest, res: R
   try {
     const orgId = req.org!.id;
 
-    const [panelCount, siteCount, inspectionCount, predictions, recentInspections, measurements] =
+    const [panelCount, siteCount, inspectionCount, predictionGroups, predictionCount, mockCount, recentInspections, measurements] =
       await Promise.all([
         prisma.solarPanel.count({ where: panelScope(orgId) }),
         prisma.solarSite.count({ where: siteScope(orgId) }),
         prisma.inspection.count({ where: inspectionScope(orgId) }),
-        prisma.prediction.findMany({
+        // Counted in the database. Reading every prediction row into the process to tally
+        // them works on a demo fleet and stops working on a real one.
+        prisma.prediction.groupBy({
+          by: ['predictedClass'],
           where: { inspection: inspectionScope(orgId) },
-          select: { predictedClass: true, isMock: true },
+          _count: { _all: true },
         }),
+        prisma.prediction.count({ where: { inspection: inspectionScope(orgId) } }),
+        prisma.prediction.count({ where: { inspection: inspectionScope(orgId), isMock: true } }),
         prisma.inspection.findMany({
           where: inspectionScope(orgId),
           take: 5,
@@ -48,12 +53,10 @@ router.get('/overview', authenticate, requireOrg, async (req: OrgRequest, res: R
       'Physical-Damage': 0,
     };
 
-    let mockCount = 0;
-    predictions.forEach(p => {
-      if (classDistribution[p.predictedClass] !== undefined) {
-        classDistribution[p.predictedClass]++;
+    predictionGroups.forEach(group => {
+      if (classDistribution[group.predictedClass] !== undefined) {
+        classDistribution[group.predictedClass] = group._count._all;
       }
-      if (p.isMock) mockCount++;
     });
 
     const avgEfficiency =
@@ -77,7 +80,7 @@ router.get('/overview', authenticate, requireOrg, async (req: OrgRequest, res: R
         completedInspections: inspectionCount,
         classDistribution,
         mockPredictionsCount: mockCount,
-        realPredictionsCount: predictions.length - mockCount,
+        realPredictionsCount: predictionCount - mockCount,
         averageEfficiencyPercent: Math.round(avgEfficiency * 10) / 10,
         totalMonitoredPowerKw: Math.round(totalPowerKw * 10) / 10,
         recentInspections: recentInspections.map(ins => ({
