@@ -1,0 +1,20 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "cd apps/api && npm ci --include=dev && cd ../web && npm ci --include=dev",
+  "buildCommand": "npm run build:vercel",
+  "outputDirectory": "apps/web/dist",
+  "functions": {
+    "api/server.js": {
+      "runtime": "nodejs22.x",
+      "maxDuration": 60,
+      "memory": 1024,
+      "includeFiles": "apps/api/assets/**,apps/api/node_modules/.prisma/**,apps/api/node_modules/@prisma/client/**,apps/api/node_modules/harfbuzzjs/**"
+    }
+  },
+  "rewrites": [
+    { "source": "/api/v1/(.*)", "destination": "/api/server" },
+    { "source": "/uploads/(.*)", "destination": "/api/server" },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
+}
