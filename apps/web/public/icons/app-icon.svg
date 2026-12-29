@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="512" height="512">
+  <!-- Master artwork for the installed-app icons. Same mark as public/favicon.svg:
+       a dashed teal-to-amber ring, a teal turbine blade and an amber hub on solar navy.
+       Full-bleed background, and the mark stays inside the maskable safe circle
+       (radius 40 of 100) so the launcher can crop it to any shape. -->
+  <defs>
+    <linearGradient id="solarGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1AAE9F" />
+      <stop offset="100%" stop-color="#F59E0B" />
+    </linearGradient>
+  </defs>
+  <rect width="100" height="100" fill="#092328" />
+  <g transform="translate(50 50) scale(1.15) translate(-50 -50)">
+    <circle cx="50" cy="50" r="28" fill="none" stroke="url(#solarGrad)" stroke-width="4" stroke-dasharray="6,4" />
+    <polygon points="50,22 66,66 50,54 34,66" fill="#1AAE9F" />
+    <circle cx="50" cy="50" r="6" fill="#F59E0B" />
+  </g>
+</svg>
