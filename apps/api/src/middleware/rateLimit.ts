@@ -16,11 +16,26 @@ interface Bucket {
 const buckets = new Map<string, Bucket>();
 const MAX_TRACKED_KEYS = 5000;
 
+/**
+ * Keep the map bounded.
+ *
+ * Expired buckets are dropped on every call, not only once the map is full: an address
+ * that stops calling should stop taking memory. If the map is still at the ceiling after
+ * that - many distinct addresses inside one window - the oldest buckets go first, so a
+ * client rotating addresses cannot grow the map without limit.
+ */
 const prune = (now: number) => {
-  if (buckets.size < MAX_TRACKED_KEYS) return;
   for (const [key, bucket] of buckets) {
     if (bucket.resetAt <= now) buckets.delete(key);
   }
+
+  if (buckets.size < MAX_TRACKED_KEYS) return;
+
+  const overflow = buckets.size - MAX_TRACKED_KEYS + 1;
+  const oldest = Array.from(buckets.entries())
+    .sort((a, b) => a[1].resetAt - b[1].resetAt)
+    .slice(0, overflow);
+  for (const [key] of oldest) buckets.delete(key);
 };
 
 export interface RateLimitOptions {
