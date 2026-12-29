@@ -41,6 +41,49 @@ router.get('/', authenticate, requireOrg, async (req: OrgRequest, res: Response,
     next(err);
   }
 });
+import { z } from 'zod';
+import { prisma } from '../lib/prisma';
+import { authenticate } from '../middleware/auth';
+import { requireOrg, requireOrgRole, OrgRequest } from '../middleware/org';
+import { notFound, siteScope } from '../lib/authorization';
+import { enforceLimit } from '../middleware/limits';
+
+const router = Router();
+
+const createSiteSchema = z.object({
+  name: z.string().min(2, 'Site name must be at least 2 characters'),
+  location: z.string().min(2, 'Location is required'),
+  latitude: z.number().min(-90).max(90).optional(),
+  longitude: z.number().min(-180).max(180).optional(),
+  capacityKw: z.number().positive('Capacity in kW must be strictly positive'),
+  installationDate: z.string().transform(str => new Date(str)),
+  notes: z.string().optional(),
+});
+
+// GET /api/v1/sites - the caller's own sites only
+router.get('/', authenticate, requireOrg, async (req: OrgRequest, res: Response, next: NextFunction) => {
+  try {
+    const sites = await prisma.solarSite.findMany({
+      where: siteScope(req.org!.id),
+      include: {
+        _count: {
+          select: { panels: true },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    return res.json({
+      success: true,
+      data: sites.map(s => ({
+        ...s,
+        panelCount: s._count.panels,
+      })),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
 
 // GET /api/v1/sites/:id
 router.get('/:id', authenticate, requireOrg, async (req: OrgRequest, res: Response, next: NextFunction) => {
@@ -75,6 +118,7 @@ router.post(
   authenticate,
   requireOrg,
   requireOrgRole(['OWNER', 'ADMIN', 'ENGINEER']),
+  enforceLimit('sites'),
   async (req: OrgRequest, res: Response, next: NextFunction) => {
   try {
     const data = createSiteSchema.parse(req.body);
