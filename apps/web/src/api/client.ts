@@ -336,38 +336,15 @@ export const api = {
       const errorBody = await res.json().catch(() => null);
       throw new Error(errorBody?.error || `Inspection request failed (HTTP ${res.status})`);
     } catch (err) {
-      if (err instanceof Error && err.message && !err.message.includes('fetch')) {
-        throw err;
-      }
-      // Network failure only: fall back to a clearly labelled client-side simulation.
+      // The server is the only place a photo can be classified, so a failed request is
+      // reported as a failure. It used to answer with a canned "Dusty 88.7%" here, which
+      // reads as a result for the photo the visitor just uploaded; it was not one.
+      throw new Error(
+        err instanceof Error && err.message && !err.message.includes('fetch')
+          ? err.message
+          : 'The server did not answer, so this photo was not classified. Check your connection and try again.'
+      );
     }
-
-    // Client-side simulation fallback
-    const chosen = 'Dusty';
-    return {
-      offline: true,
-      data: {
-        inspection: {
-          id: `ins-${Date.now()}`,
-          status: 'REVIEW_NEEDED',
-          inspectionDate: new Date().toISOString(),
-          prediction: {
-            predictedClass: chosen,
-            confidence: 0.887,
-            probabilities: {
-              Clean: 0.041,
-              'Bird-Drop': 0.015,
-              Dusty: 0.887,
-              'Snow-Covered': 0.004,
-              'Electrical-Damage': 0.028,
-              'Physical-Damage': 0.025,
-            },
-            isMock: true,
-            statusNote: 'DEMO_MOCK_MODE (Demo simulation - API unreachable, nothing saved)',
-          },
-        },
-      },
-    };
   },
 
   /**
