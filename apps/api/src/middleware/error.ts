@@ -33,15 +33,25 @@ export const errorHandler = (
     });
   }
 
-  // Generic errors
-  const status = err.statusCode || err.status || 500;
-  const message = err.message || 'Internal Server Error';
+  // Everything else is unexpected. Its message can name a table, a constraint or an
+  // upstream service, so it is logged here and never sent to the caller.
+  const rawStatus = typeof err.statusCode === 'number' ? err.statusCode : err.status;
+  const status = typeof rawStatus === 'number' && rawStatus >= 400 && rawStatus <= 599 ? rawStatus : 500;
 
-  console.error(`[API Error] ${req.method} ${req.url}:`, err);
+  console.error(`[API Error] ${req.method} ${req.url} (${status}):`, err);
+
+  if (status >= 500) {
+    return res.status(status).json({
+      success: false,
+      error: 'Something went wrong on our side. The failure is logged; try again in a moment.',
+      code: 'INTERNAL_ERROR',
+      stack: process.env.NODE_ENV === 'development' ? err.stack : undefined,
+    });
+  }
 
   return res.status(status).json({
     success: false,
-    error: message,
+    error: err.message || 'Request failed',
     stack: process.env.NODE_ENV === 'development' ? err.stack : undefined,
   });
 };
