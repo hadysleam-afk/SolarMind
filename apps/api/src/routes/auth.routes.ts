@@ -226,6 +226,22 @@ router.post('/login', loginIpLimiter, loginAccountLimiter, async (req: Request, 
   }
 });
 
+// POST /api/v1/auth/logout - end this account's sessions, including this one
+router.post('/logout', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    // Bumping the version retires every token issued before now, so signing out ends the
+    // session even if the token itself was copied somewhere else.
+    await prisma.user.update({
+      where: { id: req.user!.id },
+      data: { tokenVersion: { increment: 1 } },
+    });
+
+    return res.json({ success: true, message: 'Signed out. Every device will sign in again.' });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // GET /api/v1/auth/me
 router.get('/me', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
