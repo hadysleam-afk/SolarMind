@@ -63,9 +63,22 @@ export interface AuthRequest extends Request {
   user?: AuthUser;
 }
 
-export const signAccessToken = (user: { id: string; email: string; role: string }): string =>
+export const signAccessToken = (user: {
+  id: string;
+  email: string;
+  role: string;
+  tokenVersion?: number;
+}): string =>
   jwt.sign(
-    { id: user.id, email: user.email, role: user.role, jti: crypto.randomUUID() },
+    {
+      id: user.id,
+      email: user.email,
+      role: user.role,
+      jti: crypto.randomUUID(),
+      // Which generation of this account's tokens this one belongs to. Signing out bumps
+      // the account's version, which retires every token issued before it.
+      ver: user.tokenVersion ?? 0,
+    },
     JWT_SECRET,
     { expiresIn: JWT_EXPIRES_IN as jwt.SignOptions['expiresIn'] }
   );
@@ -109,13 +122,24 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
   try {
     const user = await prisma.user.findUnique({
       where: { id: decoded.id },
-      select: { id: true, email: true, role: true },
+      select: { id: true, email: true, role: true, tokenVersion: true },
     });
 
     if (!user) {
       return res.status(401).json({
         success: false,
         error: 'Invalid, expired, or corrupted authentication token',
+      });
+    }
+
+    // A token from before the account's last sign-out is refused, even though its
+    // signature is good and it has not expired.
+    const issuedVersion = typeof decoded.ver === 'number' ? decoded.ver : 0;
+    if (issuedVersion !== user.tokenVersion) {
+      return res.status(401).json({
+        success: false,
+        error: 'This session has ended. Sign in again.',
+        code: 'SESSION_ENDED',
       });
     }
 
