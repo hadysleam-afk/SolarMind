@@ -46,6 +46,54 @@ router.get('/', authenticate, requireOrg, async (req: OrgRequest, res: Response,
 
     return res.json({ success: true, data: panels });
   } catch (err) {
+import { z } from 'zod';
+import { prisma } from '../lib/prisma';
+import { authenticate } from '../middleware/auth';
+import { requireOrg, requireOrgRole, OrgRequest } from '../middleware/org';
+import { notFound, panelScope, siteScope } from '../lib/authorization';
+import { enforceLimit } from '../middleware/limits';
+
+const router = Router();
+
+const createPanelSchema = z.object({
+  siteId: z.string().uuid('Invalid site ID'),
+  panelCode: z.string().min(2, 'Panel code is required (e.g. STR-01-MOD-04)'),
+  manufacturer: z.string().min(2, 'Manufacturer is required'),
+  modelNumber: z.string().min(2, 'Model number is required'),
+  ratedPowerWatts: z.number().positive().default(400.0),
+  ratedVmp: z.number().positive().default(41.0),
+  ratedImp: z.number().positive().default(9.76),
+  ratedVoc: z.number().positive().default(49.5),
+  ratedIsc: z.number().positive().default(10.3),
+  surfaceAreaM2: z.number().positive().default(1.95),
+  tempCoeffPmax: z.number().default(-0.38),
+  status: z.enum(['ACTIVE', 'MAINTENANCE', 'DEGRADED', 'INACTIVE']).default('ACTIVE'),
+});
+
+// GET /api/v1/panels - only panels on the caller's own sites
+router.get('/', authenticate, requireOrg, async (req: OrgRequest, res: Response, next: NextFunction) => {
+  try {
+    const { siteId, status } = req.query;
+
+    const whereClause: any = { ...panelScope(req.org!.id) };
+    if (siteId) whereClause.siteId = String(siteId);
+    if (status) whereClause.status = String(status);
+
+    const panels = await prisma.solarPanel.findMany({
+      where: whereClause,
+      include: {
+        site: {
+          select: { id: true, name: true, location: true },
+        },
+        _count: {
+          select: { inspections: true, measurements: true },
+        },
+      },
+      orderBy: { panelCode: 'asc' },
+    });
+
+    return res.json({ success: true, data: panels });
+  } catch (err) {
     next(err);
   }
 });
@@ -88,6 +136,7 @@ router.post(
   authenticate,
   requireOrg,
   requireOrgRole(['OWNER', 'ADMIN', 'ENGINEER']),
+  enforceLimit('panels'),
   async (req: OrgRequest, res: Response, next: NextFunction) => {
   try {
     const data = createPanelSchema.parse(req.body);
