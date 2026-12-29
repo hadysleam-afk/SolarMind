@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { ZodError } from 'zod';
+import { ApiError } from '../lib/errors';
 
 export const errorHandler = (
   err: any,
@@ -30,6 +31,18 @@ export const errorHandler = (
     return res.status(400).json({
       success: false,
       error: `Upload Error: ${err.message}`,
+    });
+  }
+
+  // A refusal the API wrote for the person reading it: plan limits, invitations, billing.
+  // The code and details travel with it so the web app can offer the next step instead of
+  // only printing the sentence.
+  if (err instanceof ApiError) {
+    return res.status(err.statusCode).json({
+      success: false,
+      error: err.message,
+      code: err.code,
+      details: err.details,
     });
   }
 
