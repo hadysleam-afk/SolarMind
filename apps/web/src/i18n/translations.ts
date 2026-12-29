@@ -254,6 +254,9 @@ export const translations = {
     demoMoneyPerDay: "per day",
     demoMoneyPerYear: "a year",
     demoWritesLocked: "Sign in to save your own numbers and open work orders.",
+    demoCleanNothing: "Clean: nothing lost to soiling on this module today. Leaving it alone is the right call.",
+    demoCleanCompare:
+      "Once dust builds up, the same module loses {money} a day at {price} per kWh. That is the number the cleaning decision works from.",
     demoBookCall: "Book 15 minutes about your site",
     demoBookCallLine:
       "If this is close to your numbers, fifteen minutes is enough to check it against one of your own sites: send a message and Hady will come back with times.",
@@ -638,6 +641,9 @@ export const translations = {
     demoMoneyPerDay: "في اليوم",
     demoMoneyPerYear: "في السنة",
     demoWritesLocked: "سجّل الدخول عشان تحفظ أرقامك وتفتح أوامر شغل.",
+    demoCleanNothing: "نضيف: مفيش فقد من الاتساخ على اللوح ده النهاردة، وتركه زي ما هو القرار الصح.",
+    demoCleanCompare:
+      "لما التراب يتكوّم، نفس اللوح بيخسر {money} في اليوم بسعر {price} للكيلوواط/ساعة. وده الرقم اللي قرار التنظيف بيمشي عليه.",
     demoBookCall: "احجز ١٥ دقيقة عن موقعك",
     demoBookCallLine:
       "لو الأرقام دي قريبة من أرقامك، ١٥ دقيقة كفاية نقيسها على موقع من مواقعك: ابعت رسالة وهادي هيرجعلك بالمواعيد.",
