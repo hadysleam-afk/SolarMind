@@ -115,6 +115,124 @@ export const TeamPage: React.FC = () => {
     return (
       <div className="flex items-center justify-center min-h-[50vh]">
         <div className="flex items-center gap-3 text-solar-teal">
+import { Users, UserPlus, Trash2, ShieldCheck, RefreshCw, Mail } from 'lucide-react';
+import { useLanguage } from '../context/LanguageContext';
+import { useAuth } from '../context/AuthContext';
+import { api } from '../api/client';
+import { formatDate } from '../lib/format';
+
+interface Member {
+  userId: string;
+  name: string;
+  email: string;
+  role: string;
+  joinedAt: string;
+}
+
+interface Invitation {
+  id: string;
+  email: string;
+  role: string;
+  createdAt: string;
+}
+
+const ASSIGNABLE = ['ADMIN', 'ENGINEER', 'TECHNICIAN'];
+
+const ROLE_LABEL: Record<string, string> = {
+  OWNER: 'Owner',
+  ADMIN: 'Admin',
+  ENGINEER: 'Engineer',
+  TECHNICIAN: 'Technician',
+};
+
+/**
+ * The team page: who is in this company, what they may do, and how to add or remove
+ * somebody. The server decides every permission; this page only hides what a role
+ * cannot use.
+ */
+export const TeamPage: React.FC = () => {
+  const { t, locale } = useLanguage();
+  const { token } = useAuth();
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [orgName, setOrgName] = useState('');
+  const [role, setRole] = useState<string>('');
+  const [members, setMembers] = useState<Member[]>([]);
+  const [invitations, setInvitations] = useState<Invitation[]>([]);
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteRole, setInviteRole] = useState('TECHNICIAN');
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [inviteLink, setInviteLink] = useState<string | null>(null);
+
+  const canManage = role === 'OWNER' || role === 'ADMIN';
+  const canGrantAdmin = role === 'OWNER';
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await api.getOrg();
+      setOrgName(data.organization.name);
+      setRole(data.role);
+      setMembers(data.members);
+      setInvitations(data.invitations);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not load the team.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (token) load();
+  }, [token, load]);
+
+  const handleInvite = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setNotice(null);
+    const result = await api.inviteMember(inviteEmail.trim(), inviteRole);
+    setBusy(false);
+    if (!result.ok) {
+      setError(result.error || 'The invitation was not created.');
+      return;
+    }
+    setInviteEmail('');
+    setInviteLink(result.inviteUrl || null);
+    setNotice(result.message || t('teamInvited'));
+    await load();
+  };
+
+  const handleRoleChange = async (userId: string, nextRole: string) => {
+    setBusy(true);
+    setError(null);
+    const result = await api.updateMemberRole(userId, nextRole);
+    setBusy(false);
+    if (!result.ok) {
+      setError(result.error || 'The role was not changed.');
+      return;
+    }
+    await load();
+  };
+
+  const handleRemove = async (userId: string, name: string) => {
+    setBusy(true);
+    setError(null);
+    const result = await api.removeMember(userId);
+    setBusy(false);
+    if (!result.ok) {
+      setError(result.error || 'The member was not removed.');
+      return;
+    }
+    setNotice(`${name} — ${t('teamRemoved')}`);
+    await load();
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-[50vh]">
+        <div className="flex items-center gap-3 text-solar-teal">
           <RefreshCw className="w-6 h-6 animate-spin" />
           <span className="font-semibold">{t('loading')}</span>
         </div>
@@ -152,6 +270,38 @@ export const TeamPage: React.FC = () => {
       {notice && (
         <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-200 text-sm">
           {notice}
+        </div>
+      )}
+      {inviteLink && (
+        <div className="p-4 rounded-xl bg-solar-teal/10 border border-solar-teal/40 text-sm space-y-2">
+          <div className="font-semibold text-white flex items-center gap-2">
+            <Mail className="w-4 h-4 text-solar-teal" />
+            {locale === 'ar' ? 'ابعت اللينك ده للشخص' : 'Send this link to the person'}
+          </div>
+          <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
+            <input
+              readOnly
+              value={inviteLink}
+              dir="ltr"
+              onFocus={event => event.currentTarget.select()}
+              className="flex-1 bg-solar-navy-deep border border-solar-navy-border rounded-lg px-3 py-2 text-slate-200 font-mono text-xs"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard?.writeText(inviteLink);
+                setNotice(locale === 'ar' ? 'اتنسخ' : 'Link copied');
+              }}
+              className="px-3 py-2 rounded-lg bg-solar-teal text-slate-950 font-semibold text-xs"
+            >
+              {locale === 'ar' ? 'انسخ' : 'Copy'}
+            </button>
+          </div>
+          <p className="text-xs text-slate-400">
+            {locale === 'ar'
+              ? 'اللينك بيشتغل مرة واحدة وبينتهي بعد ٧ أيام. لو ضاع، اعمل دعوة جديدة.'
+              : 'The link works once and expires in 7 days. If it is lost, invite again for a fresh one.'}
+          </p>
         </div>
       )}
 
