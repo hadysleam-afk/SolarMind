@@ -128,6 +128,137 @@ export const Navbar: React.FC = () => {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16 gap-3">
           {/* Logo */}
+import { Link, useLocation } from 'react-router-dom';
+import {
+  ClipboardList,
+  Sun,
+  Camera,
+  Cpu,
+  Calculator,
+  LayoutDashboard,
+  Layers,
+  LineChart,
+  FileText,
+  Settings,
+  Globe,
+  Activity,
+  Menu,
+  X,
+  User as UserIcon,
+  Users,
+  Droplets,
+  ListOrdered,
+  ChevronDown,
+  CreditCard,
+} from 'lucide-react';
+import { useLanguage } from '../../context/LanguageContext';
+import { useAuth } from '../../context/AuthContext';
+
+export const Navbar: React.FC = () => {
+  const { t, locale, toggleLocale } = useLanguage();
+  const { user, token, isDemo } = useAuth();
+  const location = useLocation();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [serviceOnline, setServiceOnline] = useState<boolean>(true);
+  // How far down the page we are, and how far through it: the thin line at the bottom edge
+  // of the header and the turning sun both read from this.
+  const [scroll, setScroll] = useState({ y: 0, progress: 0 });
+  const moreRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    // Health probe to API
+    fetch('/api/v1/health')
+      .then(res => res.json())
+      .then(data => {
+        setServiceOnline(data.aiMicroservice?.online ?? true);
+      })
+      .catch(() => setServiceOnline(false));
+  }, []);
+
+  useEffect(() => {
+    let frame = 0;
+    const read = () => {
+      frame = 0;
+      const doc = document.documentElement;
+      const max = doc.scrollHeight - window.innerHeight;
+      const y = window.scrollY || doc.scrollTop || 0;
+      setScroll({ y, progress: max > 0 ? Math.min(1, Math.max(0, y / max)) : 0 });
+    };
+    const onScroll = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(read);
+    };
+    read();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+    };
+  }, []);
+
+  // A section change or a click anywhere else closes the "more" menu.
+  useEffect(() => {
+    setMoreOpen(false);
+    setMobileMenuOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onClick = (event: MouseEvent) => {
+      if (moreRef.current && !moreRef.current.contains(event.target as Node)) {
+        setMoreOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onClick);
+    return () => document.removeEventListener('mousedown', onClick);
+  }, [moreOpen]);
+
+  const scrolled = scroll.y > 8;
+
+  const navLinks = [
+    { to: '/dashboard', label: t('navOverview'), icon: LayoutDashboard },
+    { to: '/studio', label: t('navStudio'), icon: Camera },
+    { to: '/physics', label: t('navPhysics'), icon: Calculator },
+    { to: '/models', label: t('navModels'), icon: Cpu },
+    { to: '/assets', label: t('navAssets'), icon: Layers },
+    { to: '/analytics', label: t('navAnalytics'), icon: LineChart },
+    { to: '/reports', label: t('navReports'), icon: FileText },
+    { to: '/cleaning', label: t('navCleaning'), icon: Droplets },
+    { to: '/priorities', label: t('navPriorities'), icon: ListOrdered },
+    { to: '/work-orders', label: t('navWorkOrders'), icon: ClipboardList },
+    { to: '/team', label: t('navTeam'), icon: Users },
+    { to: '/subscription', label: t('navSubscription'), icon: CreditCard },
+    { to: '/settings', label: t('navSettings'), icon: Settings },
+  ];
+
+  // The first seven fit on a laptop beside the account block. The rest live under "More"
+  // until the window is wide enough (2xl) to show them all in one row.
+  const primaryLinks = navLinks.slice(0, 7);
+  const secondaryLinks = navLinks.slice(7);
+
+  const isActive = (to: string) =>
+    location.pathname === to || location.pathname.startsWith(`${to}/`);
+  const secondaryActive = secondaryLinks.some(link => isActive(link.to));
+
+  const linkClass = (active: boolean) =>
+    `flex items-center gap-1.5 px-2 2xl:px-3 py-1.5 rounded-lg text-[11px] 2xl:text-xs font-semibold whitespace-nowrap transition-all ${
+      active
+        ? 'bg-solar-teal/15 text-solar-teal border border-solar-teal/30'
+        : 'text-slate-300 hover:text-white hover:bg-solar-navy-light/60'
+    }`;
+
+  return (
+    <header
+      className={`sticky top-0 z-50 bg-solar-navy-deep/90 backdrop-blur-md border-b border-solar-navy-border transition-shadow duration-300 motion-reduce:transition-none ${
+        scrolled ? 'shadow-[0_10px_30px_-18px_rgba(0,0,0,0.95)]' : 'shadow-none'
+      }`}
+    >
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="flex items-center justify-between h-16 gap-3">
+          {/* Logo */}
           <Link to="/" className="flex items-center gap-3 group shrink-0">
             <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-solar-teal to-solar-amber flex items-center justify-center p-0.5 shadow-glow group-hover:scale-105 transition-transform">
               <div className="w-full h-full bg-solar-navy rounded-[10px] flex items-center justify-center">
