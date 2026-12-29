@@ -20,7 +20,6 @@ import {
   Droplets,
   ListOrdered,
   ChevronDown,
-  CreditCard,
 } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { useAuth } from '../../context/AuthContext';
@@ -114,7 +113,6 @@ export const Navbar: React.FC = () => {
     { to: '/priorities', label: t('navPriorities'), icon: ListOrdered },
     { to: '/work-orders', label: t('navWorkOrders'), icon: ClipboardList },
     { to: '/team', label: t('navTeam'), icon: Users },
-    { to: '/subscription', label: t('navSubscription'), icon: CreditCard },
     { to: '/settings', label: t('navSettings'), icon: Settings },
   ];
 
