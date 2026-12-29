@@ -114,6 +114,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = () => {
+    // Tell the server first: a signed-out token must stop working, not just disappear from
+    // this browser. The call is fired without waiting, because signing out on screen must
+    // never depend on the network.
+    const current = readStoredToken();
+    if (current) {
+      fetch('/api/v1/auth/logout', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${current}` },
+      }).catch(() => undefined);
+    }
+
     setUser(null);
     setToken(null);
     try {
