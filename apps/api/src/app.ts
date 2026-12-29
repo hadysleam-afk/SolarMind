@@ -15,6 +15,7 @@ import decisionsRouter from './routes/decisions.routes';
 import workOrdersRouter from './routes/workOrders.routes';
 import { errorHandler } from './middleware/error';
 import { securityHeaders } from './middleware/security';
+import { rateLimit, clientIp } from './middleware/rateLimit';
 import { aiService } from './services/aiService';
 
 /**
@@ -65,8 +66,25 @@ export const createApp = (): Express => {
   );
 
   app.use(securityHeaders);
-  app.use(express.json({ limit: '15mb' }));
-  app.use(express.urlencoded({ extended: true, limit: '15mb' }));
+
+  // Nothing this API accepts is a large document: photos arrive as multipart uploads on
+  // their own route. A small JSON ceiling keeps a single request from holding megabytes of
+  // the process's memory while it is parsed.
+  app.use(express.json({ limit: '1mb' }));
+  app.use(express.urlencoded({ extended: true, limit: '1mb' }));
+
+  // One ceiling for the whole API, on top of the tighter limits on sign-in and uploads.
+  // Generous enough that a dashboard loading several panels at once is never throttled,
+  // small enough that one client cannot occupy the database on its own.
+  app.use(
+    rateLimit({
+      name: 'api-global',
+      windowMs: 60 * 1000,
+      max: 600,
+      key: req => (req.path === '/api/v1/health' ? null : clientIp(req)),
+      message: 'Too many requests from this address. Try again in a minute.',
+    })
+  );
 
   // Uploaded inspection photos are private. The directory is created for the upload
   // pipeline, but it is never served as a public static folder: a photo is reachable
@@ -103,6 +121,16 @@ export const createApp = (): Express => {
   app.use('/api/v1/org', orgRouter);
   app.use('/api/v1/decisions', decisionsRouter);
   app.use('/api/v1/work-orders', workOrdersRouter);
+
+  // An unknown API path answers like the rest of the API: a JSON refusal, not the HTML
+  // page Express would otherwise send, which no client of this API can read.
+  app.use('/api', (req: Request, res: Response) => {
+    res.status(404).json({
+      success: false,
+      error: `No route for ${req.method} ${req.originalUrl}`,
+      code: 'NOT_FOUND',
+    });
+  });
 
   // Centralized Error Handler
   app.use(errorHandler);
