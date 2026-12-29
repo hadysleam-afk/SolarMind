@@ -11,7 +11,7 @@
 
 A solar operations platform that pairs panel image inspection with real photovoltaic physics, so a visual defect is always tied to the electrical loss it actually causes.
 
-**[Live demo](https://solarmind-web-85gt.onrender.com)** · **[API health](https://solarmind-api-d2vs.onrender.com/api/v1/health)** · **[API docs](docs/api.md)**
+**[Live demo](https://solarmind-virid.vercel.app)** · **[API health](https://solarmind-virid.vercel.app/api/v1/health)** · **[API docs](docs/api.md)**
 
 ---
 
