@@ -110,12 +110,24 @@ export class AIServiceClient {
     }
   }
 
+  /**
+   * One classification, from the deployed model and nothing else.
+   *
+   * When the Python service cannot answer, this throws a 503 instead of inventing a
+   * class. An earlier version returned a deterministic "fallback" prediction with a
+   * confident-looking number attached; a visitor who uploaded a photo of a clean panel
+   * could be shown a 71% Electrical-Damage that no model ever produced, and a labelled
+   * demo badge does not undo that for the O&M engineer reading it. A failure the client
+   * can show as "unavailable" is the honest answer.
+   */
   async predict(filePath: string, modelName: string = 'default'): Promise<PredictionServiceResponse> {
-    try {
-      if (!fs.existsSync(filePath)) {
-        throw new Error(`Image file not found on disk: ${filePath}`);
-      }
+    if (!fs.existsSync(filePath)) {
+      const missing: any = new Error(`Image file not found on disk: ${filePath}`);
+      missing.statusCode = 500;
+      throw missing;
+    }
 
+    try {
       const fileBuffer = fs.readFileSync(filePath);
       // The Python service validates the upload MIME type, so send the real one
       // instead of the default application/octet-stream.
@@ -144,10 +156,17 @@ export class AIServiceClient {
       
       const errorText = await res.text();
       console.warn(`[AIService] Python service returned HTTP ${res.status}: ${errorText}`);
-      return this.fallbackPredict(filePath, modelName, `Python service error (${res.status})`);
+      throw new Error(`Python service answered ${res.status}`);
     } catch (err: any) {
-      console.warn(`[AIService] Python service unreachable (${err.message}). Using transparent fallback.`);
-      return this.fallbackPredict(filePath, modelName, 'AI service offline - graceful demo fallback');
+      // The Python service is the only thing that can classify an image. A second
+      // opinion here is how a made-up fault reaches a customer, so an outage is
+      // reported, never simulated.
+      const error: any = new Error(
+        'The model is not reachable right now, so this photo cannot be classified. Try again in a moment.'
+      );
+      error.statusCode = 503;
+      error.cause = err;
+      throw error;
     }
   }
 
@@ -202,70 +221,6 @@ export class AIServiceClient {
       error.cause = err;
       throw error;
     }
-  }
-
-  /**
-   * Deterministic local fallback prediction when Python service is offline.
-   * Clearly marked with is_mock = true.
-   */
-  private fallbackPredict(
-    filePath: string,
-    modelName: string,
-    reason: string
-  ): PredictionServiceResponse {
-    const classes = [
-      'Clean',
-      'Bird-Drop',
-      'Dusty',
-      'Snow-Covered',
-      'Electrical-Damage',
-      'Physical-Damage',
-    ];
-
-    // Read bytes length or stats for deterministic pseudo-hash
-    let seed = 42;
-    try {
-      const stats = fs.statSync(filePath);
-      seed = stats.size;
-    } catch {
-      seed = 1234;
-    }
-
-    const classIndex = seed % classes.length;
-    const predictedClass = classes[classIndex];
-
-    const probabilities: Record<string, number> = {};
-    let total = 0;
-    classes.forEach((c, i) => {
-      const val = i === classIndex ? 0.72 + (seed % 20) / 100 : 0.05 + ((seed + i) % 5) / 100;
-      probabilities[c] = val;
-      total += val;
-    });
-
-    // Normalize
-    for (const c of classes) {
-      probabilities[c] = Math.round((probabilities[c] / total) * 1000) / 1000;
-    }
-
-    return {
-      model_name: 'Demo fallback (AI service unreachable)',
-      model_architecture: 'Deterministic heuristic fallback, not a trained network',
-      model_version: 'none',
-      model_file: null,
-      runtime: 'none',
-      requested_model: modelName,
-      predicted_class: predictedClass,
-      class_index: classIndex,
-      confidence: probabilities[predictedClass],
-      probabilities,
-      class_description: `Inspection classification result: ${predictedClass}. Generated in transparent demo fallback mode.`,
-      inference_time_ms: 12.4,
-      is_mock: true,
-      status: `DEMO_MOCK_MODE (${reason})`,
-      weights_available: false,
-      diagnostic_disclaimer:
-        'SolarMind AI classification is a decision-support indicator, not a certified electrical diagnostic system.',
-    };
   }
 }
 
