@@ -598,6 +598,9 @@ export const InspectionStudioPage: React.FC = () => {
                   const cls = result.inspection?.prediction?.predictedClass || 'Dusty';
                   const loss = demoDailyLoss(cls, Number(demoPrice) || 0);
                   const symbol = demoCurrency === 'USD' ? '$' : `${demoCurrency} `;
+                  // A clean module costs nothing to leave alone; three zeroes read as a broken card,
+                  // so the clean case says so and shows what the same module would cost once dusty.
+                  const dusty = demoDailyLoss('Dusty', Number(demoPrice) || 0);
                   return (
                     <div className="rounded-xl border border-solar-navy-border bg-solar-navy-deep p-4 space-y-3">
                       <div className="flex items-center justify-between gap-2">
@@ -606,6 +609,17 @@ export const InspectionStudioPage: React.FC = () => {
                         </h5>
                         <DemoBadge type="demo" />
                       </div>
+                      {loss.severity === 0 ? (
+                        <div className="space-y-2">
+                          <p className="text-sm font-bold text-emerald-400">{t('demoCleanNothing')}</p>
+                          <p className="text-[11px] text-slate-400 leading-relaxed">
+                            {t('demoCleanCompare')
+                              .replace('{money}', `${symbol}${dusty.moneyPerPanelPerDay.toFixed(dusty.perPanelDecimals)}`)
+                              .replace('{price}', `${demoPrice} ${demoCurrency}`)}
+                          </p>
+                        </div>
+                      ) : (
+                      <>
                       <div className="grid grid-cols-3 gap-3">
                         <div>
                           <p className="text-[10px] text-slate-400">{t('demoMoneyLostPerPanel')}</p>
@@ -659,6 +673,8 @@ export const InspectionStudioPage: React.FC = () => {
                           .replace('{yield}', String(DEMO_SPECIFIC_YIELD))
                           .replace('{severity}', String(Math.round(loss.severity * 100)))}
                       </p>
+                      </>
+                      )}
                     </div>
                   );
                 })()}
