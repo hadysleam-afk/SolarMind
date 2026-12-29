@@ -35,11 +35,19 @@ router.get('/overview', authenticate, requireOrg, async (req: OrgRequest, res: R
             prediction: true,
           },
         }),
+        // The newest readings, walked below into one current reading per panel. Summing a
+        // window of readings would report whichever panel was sampled most often, not the
+        // fleet: a panel read ten times would count ten times.
         prisma.measurement.findMany({
           where: measurementScope(orgId),
-          take: 100,
+          take: 20000,
           orderBy: { measuredAt: 'desc' },
-          select: { electricalPower: true, efficiencyPercent: true, isSimulated: true },
+          select: {
+            panelId: true,
+            electricalPower: true,
+            efficiencyPercent: true,
+            isSimulated: true,
+          },
         }),
       ]);
 
@@ -59,14 +67,27 @@ router.get('/overview', authenticate, requireOrg, async (req: OrgRequest, res: R
       }
     });
 
+    // One reading per panel: the most recent one, since the list arrives newest first.
+    const latestByPanel = new Map<string, (typeof measurements)[number]>();
+    for (const m of measurements) {
+      if (!latestByPanel.has(m.panelId)) latestByPanel.set(m.panelId, m);
+    }
+
+    // A reading whose calculation did not run has no efficiency and no power, so it cannot
+    // enter either figure. With no readings at all the answer is zero, not a stand-in
+    // number: an empty fleet has no efficiency.
+    const computed = Array.from(latestByPanel.values()).filter(
+      m => typeof m.efficiencyPercent === 'number' && typeof m.electricalPower === 'number'
+    );
+
     const avgEfficiency =
-      measurements.length > 0
-        ? measurements.reduce((acc, m) => acc + m.efficiencyPercent, 0) / measurements.length
-        : 18.5;
+      computed.length > 0
+        ? computed.reduce((acc, m) => acc + m.efficiencyPercent, 0) / computed.length
+        : 0;
 
     const totalPowerKw =
-      measurements.length > 0
-        ? measurements.reduce((acc, m) => acc + m.electricalPower, 0) / 1000
+      computed.length > 0
+        ? computed.reduce((acc, m) => acc + m.electricalPower, 0) / 1000
         : 0;
 
     // Health of the connected Python service
@@ -113,7 +134,15 @@ router.get('/time-series', authenticate, requireOrg, async (req: OrgRequest, res
     const whereClause: any = { ...measurementScope(req.org!.id) };
     if (panelId) whereClause.panelId = String(panelId);
 
-    const take = Math.min(200, Math.max(10, parseInt(String(limit), 10)));
+    const requested = parseInt(String(limit), 10);
+    if (Number.isNaN(requested)) {
+      return res.status(400).json({
+        success: false,
+        error: 'limit must be a whole number',
+        code: 'INVALID_LIMIT',
+      });
+    }
+    const take = Math.min(200, Math.max(1, requested));
 
     const measurements = await prisma.measurement.findMany({
       where: whereClause,
