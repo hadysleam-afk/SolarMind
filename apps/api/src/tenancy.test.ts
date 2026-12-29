@@ -141,6 +141,208 @@ describe('the wall between companies', () => {
       .set(auth(ownerA.token))
       .send({
         siteId,
+import { createApp } from './app';
+import { prisma } from './lib/prisma';
+import { resetAllRateLimits } from './middleware/rateLimit';
+
+/**
+ * Multi-tenant behaviour: companies, members, roles, and the wall between companies.
+ *
+ * Everything here goes through the HTTP API the way a real client does, including
+ * registration, so the tests cover the same path the product uses.
+ */
+
+const app = createApp();
+
+const PNG_BYTES = Buffer.from(
+  '89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c6360000002000154a24f5f0000000049454e44ae426082',
+  'hex'
+);
+
+const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
+
+const register = (email: string, name: string, organizationName?: string) =>
+  request(app)
+    .post('/api/v1/auth/register')
+    .send({ name, email, password: 'Tenant-Pass-2026', organizationName });
+
+interface SignedUp {
+  token: string;
+  userId: string;
+  orgId: string;
+  role: string;
+}
+
+let ownerA: SignedUp;
+let ownerB: SignedUp;
+
+/** The token at the end of an invite link. */
+const inviteTokenOf = (inviteUrl: string): string => inviteUrl.split('/invite/')[1];
+
+/**
+ * Invite somebody and accept the invitation the way a real invitee does: open the link
+ * that the inviter was given, choose a password, and land in the company.
+ */
+const inviteAndJoin = async (
+  inviterToken: string,
+  email: string,
+  role: 'ADMIN' | 'ENGINEER' | 'TECHNICIAN',
+  name: string
+): Promise<SignedUp> => {
+  const invite = await request(app)
+    .post('/api/v1/org/members/invite')
+    .set(auth(inviterToken))
+    .send({ email, role });
+
+  expect(invite.status).toBe(201);
+  expect(invite.body.data.inviteUrl).toBeTruthy();
+
+  const accepted = await request(app)
+    .post(`/api/v1/auth/invitation/${inviteTokenOf(invite.body.data.inviteUrl)}/accept`)
+    .send({ name, password: 'Tenant-Pass-2026' });
+
+  expect(accepted.status).toBe(201);
+
+  return {
+    token: accepted.body.data.token as string,
+    userId: accepted.body.data.user.id as string,
+    orgId: accepted.body.data.user.organization.id as string,
+    role: accepted.body.data.user.organization.role as string,
+  };
+};
+
+const signUp = async (email: string, name: string, orgName?: string): Promise<SignedUp> => {
+  const res = await register(email, name, orgName);
+  expect(res.status).toBe(201);
+  return {
+    token: res.body.data.token as string,
+    userId: res.body.data.user.id as string,
+    orgId: res.body.data.user.organization.id as string,
+    role: res.body.data.user.organization.role as string,
+  };
+};
+
+beforeAll(async () => {
+  await prisma.maintenanceRecord.deleteMany();
+  await prisma.measurement.deleteMany();
+  await prisma.prediction.deleteMany();
+  await prisma.inspection.deleteMany();
+  await prisma.solarPanel.deleteMany();
+  await prisma.solarSite.deleteMany();
+  await prisma.invitation.deleteMany();
+  await prisma.membership.deleteMany();
+  await prisma.organization.deleteMany();
+  await prisma.user.deleteMany();
+
+  ownerA = await signUp('owner.a@tenancy.local', 'Owner A', 'Alpha Solar');
+  ownerB = await signUp('owner.b@tenancy.local', 'Owner B', 'Beta Solar');
+});
+
+afterAll(async () => {
+  await prisma.$disconnect();
+});
+
+beforeEach(() => {
+  resetAllRateLimits();
+});
+
+describe('registration creates a company', () => {
+  it('gives the first account of a company the OWNER role', async () => {
+    expect(ownerA.role).toBe('OWNER');
+    expect(ownerA.orgId).not.toBe(ownerB.orgId);
+
+    const org = await request(app).get('/api/v1/org').set(auth(ownerA.token));
+    expect(org.status).toBe(200);
+    expect(org.body.data.organization.name).toBe('Alpha Solar');
+    expect(org.body.data.role).toBe('OWNER');
+    expect(org.body.data.members).toHaveLength(1);
+  });
+
+  it('names the company after the person when none was given', async () => {
+    const res = await register('solo@tenancy.local', 'Solo Person');
+    expect(res.status).toBe(201);
+    expect(res.body.data.user.organization.name).toBe("Solo Person's organization");
+    expect(res.body.data.user.organization.role).toBe('OWNER');
+  });
+});
+
+describe('invitations', () => {
+  it('puts an invited person into the company that invited them, with the invited role', async () => {
+    const invite = await request(app)
+      .post('/api/v1/org/members/invite')
+      .set(auth(ownerA.token))
+      .send({ email: 'engineer.a@tenancy.local', role: 'ENGINEER' });
+
+    expect(invite.status).toBe(201);
+    expect(invite.body.data.invitation.role).toBe('ENGINEER');
+    expect(invite.body.data.inviteUrl).toContain('/invite/');
+
+    const joined = await inviteAndJoin(ownerA.token, 'engineer.a@tenancy.local', 'ENGINEER', 'Engineer A');
+    expect(joined.orgId).toBe(ownerA.orgId);
+    expect(joined.role).toBe('ENGINEER');
+
+    const org = await request(app).get('/api/v1/org').set(auth(ownerA.token));
+    expect(org.body.data.members).toHaveLength(2);
+    expect(org.body.data.invitations).toHaveLength(0);
+  });
+
+  it('does not let a registration claim a seat by knowing the email address', async () => {
+    // An invitation exists for this address, but nobody holds the link.
+    const invite = await request(app)
+      .post('/api/v1/org/members/invite')
+      .set(auth(ownerA.token))
+      .send({ email: 'not.yet@tenancy.local', role: 'ADMIN' });
+    expect(invite.status).toBe(201);
+
+    const squatter = await signUp('not.yet@tenancy.local', 'Somebody Else');
+    expect(squatter.orgId).not.toBe(ownerA.orgId);
+    expect(squatter.role).toBe('OWNER');
+
+    const org = await request(app).get('/api/v1/org').set(auth(ownerA.token));
+    expect(org.body.data.members.map((m: { email: string }) => m.email)).not.toContain(
+      'not.yet@tenancy.local'
+    );
+
+    // The seat the invitation was holding is given back.
+    const withdraw = await request(app)
+      .delete(`/api/v1/org/invitations/${invite.body.data.invitation.id}`)
+      .set(auth(ownerA.token));
+    expect(withdraw.status).toBe(200);
+  });
+
+  it('refuses to invite somebody who already has a company', async () => {
+    const res = await request(app)
+      .post('/api/v1/org/members/invite')
+      .set(auth(ownerA.token))
+      .send({ email: 'owner.b@tenancy.local', role: 'ENGINEER' });
+
+    expect(res.status).toBe(409);
+  });
+});
+
+describe('the wall between companies', () => {
+  let siteId: string;
+  let panelId: string;
+  let inspectionId: string;
+
+  beforeAll(async () => {
+    const site = await request(app)
+      .post('/api/v1/sites')
+      .set(auth(ownerA.token))
+      .send({
+        name: 'Alpha Roof',
+        location: 'Cairo, Egypt',
+        capacityKw: 40,
+        installationDate: '2026-02-01T00:00:00.000Z',
+      });
+    expect(site.status).toBe(201);
+    siteId = site.body.data.id;
+
+    const panel = await request(app)
+      .post('/api/v1/panels')
+      .set(auth(ownerA.token))
+      .send({
+        siteId,
         panelCode: 'ALPHA-01',
         manufacturer: 'LONGi',
         modelNumber: 'LR5-540M',
@@ -238,17 +440,8 @@ describe('roles inside a company', () => {
   let engineer: SignedUp;
 
   beforeAll(async () => {
-    await request(app)
-      .post('/api/v1/org/members/invite')
-      .set(auth(ownerA.token))
-      .send({ email: 'tech.a@tenancy.local', role: 'TECHNICIAN' });
-    technician = await signUp('tech.a@tenancy.local', 'Technician A');
-
-    await request(app)
-      .post('/api/v1/org/members/invite')
-      .set(auth(ownerA.token))
-      .send({ email: 'eng.a2@tenancy.local', role: 'ENGINEER' });
-    engineer = await signUp('eng.a2@tenancy.local', 'Engineer A2');
+    technician = await inviteAndJoin(ownerA.token, 'tech.a@tenancy.local', 'TECHNICIAN', 'Technician A');
+    engineer = await inviteAndJoin(ownerA.token, 'eng.a2@tenancy.local', 'ENGINEER', 'Engineer A2');
   });
 
   it('lets a technician run inspections but not create sites or panels', async () => {
