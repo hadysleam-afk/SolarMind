@@ -3,6 +3,16 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
+    <!-- Installed-app manifest: name, icons and standalone display, so the browser offers
+         "Install app" instead of a plain bookmark. start_url and scope are "/" because the
+         app is a single-page router; deep links are handled by the rewrite to /index.html. -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="theme-color" content="#092328" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+    <meta name="apple-mobile-web-app-title" content="SolarMind" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>SolarMind AI — AI-Powered Solar Energy Analytics & Physics Platform</title>
     <meta name="description" content="Portfolio-grade engineering platform integrating computer vision fault detection, first-principles photovoltaic physics, asset monitoring, and performance analytics." />
