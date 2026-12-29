@@ -70,6 +70,13 @@ export const DashboardPage: React.FC = () => {
     count,
   }));
 
+  // What the figures on this page are made of. The API says so itself: a fleet holding any
+  // demonstration prediction is a demo fleet, and a measured one is labelled as measured
+  // rather than carrying a demo tag over real numbers.
+  const demo = data.systemStatus.isDemoMode;
+  const countBadge = demo ? 'demo' : 'measured';
+  const readingBadge = demo ? 'simulated' : 'measured';
+
   return (
     <div className="space-y-8">
       {/* Page Header */}
@@ -108,14 +115,14 @@ export const DashboardPage: React.FC = () => {
           value={data.registeredPanels}
           subtitle="Utility string modules"
           icon={<Layers className="w-5 h-5" />}
-          badge="demo"
+          badge={countBadge}
         />
         <MetricCard
           title={t('statCompletedInspections')}
           value={data.completedInspections}
           subtitle="Evaluated surveys"
           icon={<CheckCircle className="w-5 h-5" />}
-          badge="demo"
+          badge={countBadge}
         />
         <MetricCard
           title={t('statAvgEfficiency')}
@@ -123,7 +130,7 @@ export const DashboardPage: React.FC = () => {
           unit="%"
           subtitle="Theoretical STC reference 20.8%"
           icon={<TrendingUp className="w-5 h-5" />}
-          badge="simulated"
+          badge={readingBadge}
         />
         <MetricCard
           title={t('statMonitoredPower')}
@@ -131,7 +138,7 @@ export const DashboardPage: React.FC = () => {
           unit="kW"
           subtitle="Real-time array generation"
           icon={<Zap className="w-5 h-5 text-solar-amber" />}
-          badge="simulated"
+          badge={readingBadge}
         />
       </div>
 
@@ -146,7 +153,7 @@ export const DashboardPage: React.FC = () => {
                 Breakdown of panel conditions across recent inspections
               </p>
             </div>
-            <DemoBadge type="demo" />
+            <DemoBadge type={countBadge} />
           </div>
 
           <div className="h-64 w-full pt-4">
