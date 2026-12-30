@@ -163,7 +163,65 @@ export const TeamPage: React.FC = () => {
           </span>
         </div>
 
-        <div className="overflow-x-auto">
+        <div className="sm:hidden space-y-3">
+          {members.map(member => {
+            const editable =
+              canManage &&
+              member.role !== 'OWNER' &&
+              (role === 'OWNER' || member.role !== 'ADMIN');
+            return (
+              <div
+                key={member.userId}
+                className="rounded-xl border border-solar-navy-border bg-solar-navy-card/40 p-3 space-y-2"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="font-semibold text-white text-sm">{member.name}</p>
+                    <p className="text-[11px] text-slate-300 font-mono break-all" dir="ltr">
+                      {member.email}
+                    </p>
+                  </div>
+                  {!editable && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-solar-teal/15 text-solar-teal shrink-0">
+                      <ShieldCheck className="w-3 h-3" />
+                      {ROLE_LABEL[member.role] || member.role}
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  {editable ? (
+                    <select
+                      value={member.role}
+                      disabled={busy}
+                      onChange={e => handleRoleChange(member.userId, e.target.value)}
+                      className="bg-solar-navy-card border border-solar-navy-border rounded-lg px-2 py-1 text-white text-xs"
+                    >
+                      {ASSIGNABLE.filter(r => r !== 'ADMIN' || canGrantAdmin).map(r => (
+                        <option key={r} value={r}>
+                          {ROLE_LABEL[r]}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <span className="text-[11px] text-slate-400">{formatDate(member.joinedAt)}</span>
+                  )}
+                  {editable && (
+                    <button
+                      onClick={() => handleRemove(member.userId, member.name)}
+                      disabled={busy}
+                      className="inline-flex items-center gap-1 text-rose-300 hover:text-rose-200 font-semibold text-xs"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      {t('teamRemove')}
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="overflow-x-auto hidden sm:block">
           <table className="w-full text-xs text-start">
             <thead className="text-[11px] uppercase tracking-wider text-slate-400 bg-solar-navy-deep/60 border-b border-solar-navy-border">
               <tr>
