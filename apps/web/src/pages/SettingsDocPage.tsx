@@ -30,11 +30,20 @@ export const SettingsDocPage: React.FC = () => {
   const [signInError, setSignInError] = useState<string | null>(null);
   // A stranger needs a way in that does not exist yet: the sign-in panel had no door to
   // create an account, so the only accounts were the ones made by hand.
-  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
+  const [authMode, setAuthMode] = useState<'signin' | 'signup' | 'reset'>('signin');
   const [fullName, setFullName] = useState('');
   const [companyName, setCompanyName] = useState('');
   const [signingUp, setSigningUp] = useState(false);
   const [signUpError, setSignUpError] = useState<string | null>(null);
+  const [resetCode, setResetCode] = useState('');
+  const [resetError, setResetError] = useState<string | null>(null);
+  const [resetDone, setResetDone] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [changeMsg, setChangeMsg] = useState<string | null>(null);
+  const [changing, setChanging] = useState(false);
 
   /**
    * What the classifier is actually doing, not just whether the Python service answered.
@@ -112,6 +121,62 @@ export const SettingsDocPage: React.FC = () => {
       return;
     }
     navigate('/dashboard');
+  };
+
+  const handleChangePassword = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setChangeMsg(null);
+    if (newPassword !== confirmPassword) {
+      setChangeMsg(t('passwordsDiffer'));
+      return;
+    }
+    setChanging(true);
+    try {
+      const res = await fetch('/api/v1/auth/password', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${localStorage.getItem('solarmind_token') || ''}`,
+        },
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      const body = await res.json().catch(() => null);
+      if (res.ok && body?.success) {
+        if (body.data?.token) localStorage.setItem('solarmind_token', body.data.token);
+        setChangeMsg(t('passwordChanged'));
+        setCurrentPassword('');
+        setNewPassword('');
+        setConfirmPassword('');
+      } else {
+        setChangeMsg(body?.error || t('passwordChangeFailed'));
+      }
+    } catch {
+      setChangeMsg(t('passwordChangeFailed'));
+    }
+    setChanging(false);
+  };
+
+  const handleReset = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setResetError(null);
+    setResetting(true);
+    try {
+      const res = await fetch('/api/v1/auth/password-reset/complete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email.trim(), code: resetCode.trim(), newPassword }),
+      });
+      const body = await res.json().catch(() => null);
+      if (res.ok && body?.success) {
+        setResetDone(true);
+        setAuthMode('signin');
+      } else {
+        setResetError(body?.error || t('resetFailed'));
+      }
+    } catch {
+      setResetError(t('resetFailed'));
+    }
+    setResetting(false);
   };
 
   const endpoints = [
@@ -232,7 +297,45 @@ export const SettingsDocPage: React.FC = () => {
               <p className="text-[11px] text-slate-400 leading-relaxed">{t('demoIdentityNote')}</p>
             )}
 
-            {isDemo && authMode === 'signup' ? (
+            {isDemo && authMode === 'reset' ? (
+              <form onSubmit={handleReset} className="space-y-3 text-xs">
+                <div>
+                  <h4 className="font-bold text-white text-sm">{t('resetTitle')}</h4>
+                  <p className="text-[11px] text-slate-400 leading-relaxed mt-1">{t('resetSubtitle')}</p>
+                </div>
+                {resetError && (
+                  <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-300 text-[11px]">
+                    {resetError}
+                  </div>
+                )}
+                <div>
+                  <label className="text-slate-300" htmlFor="reset-email">{t('emailLabel')}</label>
+                  <input id="reset-email" type="email" required value={email}
+                    onChange={e => setEmail(e.target.value)}
+                    className="w-full mt-1 bg-solar-navy-card border border-solar-navy-border rounded-xl px-3 py-2 text-white font-mono" dir="ltr" />
+                </div>
+                <div>
+                  <label className="text-slate-300" htmlFor="reset-code">{t('resetCodeLabel')}</label>
+                  <input id="reset-code" type="text" inputMode="numeric" required value={resetCode}
+                    onChange={e => setResetCode(e.target.value)}
+                    className="w-full mt-1 bg-solar-navy-card border border-solar-navy-border rounded-xl px-3 py-2 text-white font-mono" dir="ltr" />
+                </div>
+                <div>
+                  <label className="text-slate-300" htmlFor="reset-new">{t('newPasswordLabel')}</label>
+                  <input id="reset-new" type="password" autoComplete="new-password" required minLength={8} value={newPassword}
+                    onChange={e => setNewPassword(e.target.value)}
+                    className="w-full mt-1 bg-solar-navy-card border border-solar-navy-border rounded-xl px-3 py-2 text-white font-mono" dir="ltr" />
+                </div>
+                <button type="submit" disabled={resetting}
+                  className={`w-full py-2 rounded-xl font-bold text-white ${resetting ? 'bg-slate-600 cursor-not-allowed' : 'bg-solar-teal hover:bg-solar-teal-hover'}`}>
+                  {resetting ? t('loading') : t('resetSubmit')}
+                </button>
+                <button type="button" onClick={() => { setAuthMode('signin'); setResetError(null); }}
+                  className="w-full text-[11px] text-solar-teal hover:underline">
+                  {t('backToSignIn')}
+                </button>
+              </form>
+            ) : isDemo && authMode === 'signup' ? (
               <form onSubmit={handleSignUp} className="space-y-3 text-xs">
                 <div>
                   <h4 className="font-bold text-white text-sm">{t('signUpTitle')}</h4>
@@ -392,15 +495,50 @@ export const SettingsDocPage: React.FC = () => {
                 >
                   {t('createAccountCta')}
                 </button>
+                <button
+                  type="button"
+                  onClick={() => { setAuthMode('reset'); setSignInError(null); }}
+                  className="w-full text-[11px] text-slate-400 hover:text-solar-teal hover:underline"
+                >
+                  {t('forgotPassword')}
+                </button>
+                {resetDone && (
+                  <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-[11px]">
+                    {t('resetDone')}
+                  </div>
+                )}
                 <p className="text-[10px] text-slate-500 leading-relaxed">{t('seedPasswordNote')}</p>
               </form>
             ) : (
-              <button
-                onClick={logout}
-                className="w-full py-2 rounded-xl bg-solar-navy-light text-slate-200 hover:text-white border border-solar-navy-border text-xs font-semibold"
-              >
-                {t('signOut')}
-              </button>
+              <div className="space-y-3">
+                <form onSubmit={handleChangePassword} className="space-y-2 text-xs">
+                  <h4 className="font-bold text-white text-sm">{t('changePasswordTitle')}</h4>
+                  {changeMsg && (
+                    <div className="p-2 rounded-lg bg-solar-navy-light border border-solar-navy-border text-[11px] text-slate-200">
+                      {changeMsg}
+                    </div>
+                  )}
+                  <input type="password" autoComplete="current-password" required value={currentPassword}
+                    onChange={e => setCurrentPassword(e.target.value)} placeholder={t('currentPasswordLabel')}
+                    className="w-full bg-solar-navy-card border border-solar-navy-border rounded-xl px-3 py-2 text-white font-mono" dir="ltr" />
+                  <input type="password" autoComplete="new-password" required minLength={8} value={newPassword}
+                    onChange={e => setNewPassword(e.target.value)} placeholder={t('newPasswordLabel')}
+                    className="w-full bg-solar-navy-card border border-solar-navy-border rounded-xl px-3 py-2 text-white font-mono" dir="ltr" />
+                  <input type="password" autoComplete="new-password" required minLength={8} value={confirmPassword}
+                    onChange={e => setConfirmPassword(e.target.value)} placeholder={t('confirmPasswordLabel')}
+                    className="w-full bg-solar-navy-card border border-solar-navy-border rounded-xl px-3 py-2 text-white font-mono" dir="ltr" />
+                  <button type="submit" disabled={changing}
+                    className={`w-full py-2 rounded-xl font-bold text-white ${changing ? 'bg-slate-600 cursor-not-allowed' : 'bg-solar-teal hover:bg-solar-teal-hover'}`}>
+                    {changing ? t('loading') : t('changePasswordSubmit')}
+                  </button>
+                </form>
+                <button
+                  onClick={logout}
+                  className="w-full py-2 rounded-xl bg-solar-navy-light text-slate-200 hover:text-white border border-solar-navy-border text-xs font-semibold"
+                >
+                  {t('signOut')}
+                </button>
+              </div>
             )}
 
             <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-solar-navy-border/60">
