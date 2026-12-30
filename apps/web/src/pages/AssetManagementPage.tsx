@@ -246,6 +246,14 @@ export const AssetManagementPage: React.FC = () => {
           </span>
         </div>
 
+        {filteredPanels.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-solar-navy-border bg-solar-navy-card/30 px-4 py-10 text-center">
+            <p className="text-sm font-semibold text-white">No modules yet</p>
+            <p className="text-xs text-slate-400 mt-1">
+              Register a panel to start tracking its condition and output.
+            </p>
+          </div>
+        ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-start">
             <thead className="text-[11px] uppercase tracking-wider text-slate-400 bg-solar-navy-deep/60 border-b border-solar-navy-border">
@@ -312,6 +320,7 @@ export const AssetManagementPage: React.FC = () => {
             </tbody>
           </table>
         </div>
+        )}
       </div>
 
       {/* Add Site Modal */}
