@@ -196,6 +196,18 @@ model Prediction {
   statusNote        String?
   createdAt         DateTime   @default(now())
 
+  /// Human review. The model's own answer is never overwritten: predictedClass and
+  /// confidence stay exactly as the model produced them, and the technician's decision
+  /// lives beside them so both can be exported for retraining.
+  reviewStatus      String     @default("PENDING") // PENDING | CONFIRMED | CORRECTED
+  reviewedClass     String?
+  reviewedByUserId  String?
+  reviewNote        String?
+  reviewedAt        DateTime?
+  /// True when confidence was below the review threshold, so the screen can ask for a
+  /// human before anyone acts on the result.
+  needsReview       Boolean    @default(false)
+
   @@map("predictions")
 }
 
