@@ -9,7 +9,7 @@
     "dev:api": "cd apps/api && npm run dev",
     "dev:web": "cd apps/web && npm run dev",
     "build": "cd apps/web && npm run build",
-    "build:api": "npm --prefix apps/api run prisma:generate && npm --prefix apps/api run build",
+    "build:api": "npm --prefix apps/api run prisma:generate && npm --prefix apps/api run prisma:migrate && npm --prefix apps/api run build",
     "build:web": "npm --prefix apps/web run build",
     "build:vercel": "npm run build:api && npm run build:web",
     "test": "npm run test:api && npm run test:ai",
