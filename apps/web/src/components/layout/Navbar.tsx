@@ -4,8 +4,6 @@ import {
   ClipboardList,
   Sun,
   Camera,
-  Cpu,
-  Calculator,
   LayoutDashboard,
   Layers,
   LineChart,
@@ -118,8 +116,8 @@ export const Navbar: React.FC = () => {
   const navLinks: NavLink[] = [
     { to: '/dashboard', label: t('navOverview'), icon: LayoutDashboard },
     { to: '/studio', label: t('navStudio'), icon: Camera },
-    { to: '/physics', label: t('navPhysics'), icon: Calculator },
-    { to: '/models', label: t('navModels'), icon: Cpu },
+    // Physics Lab and Model Lab are engineering pages, not pilot pages: the routes stay
+    // reachable, but a pilot user does not meet them in the menu.
     { to: '/assets', label: t('navAssets'), icon: Layers },
     { to: '/analytics', label: t('navAnalytics'), icon: LineChart },
     { to: '/reports', label: t('navReports'), icon: FileText },
