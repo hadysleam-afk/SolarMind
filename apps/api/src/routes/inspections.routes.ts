@@ -29,7 +29,10 @@ const storage = multer.diskStorage({
 
 const upload = multer({
   storage,
-  limits: { fileSize: 10 * 1024 * 1024 }, // 10MB
+  // The platform refuses a request body over ~4.5MB before it reaches this function, so a
+  // higher limit here would only ever be hit as a raw platform error. 4MB keeps every
+  // rejection inside our own handler, where it can say what went wrong.
+  limits: { fileSize: 4 * 1024 * 1024 }, // 4MB
   fileFilter: (req, file, cb) => {
     const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/bmp'];
     if (allowed.includes(file.mimetype)) {
