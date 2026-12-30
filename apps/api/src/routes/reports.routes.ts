@@ -200,4 +200,74 @@ router.get('/inspection/:id/pdf', authenticate, requireOrg, async (req: OrgReque
   }
 });
 
+
+/** A CSV cell: quoted when it holds a comma, a quote or a newline; quotes doubled. */
+const csvCell = (value: unknown): string => {
+  if (value === null || value === undefined) return '';
+  const text = String(value);
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+};
+
+/**
+ * GET /api/v1/reports/corrections.csv
+ *
+ * Every prediction a technician corrected, with the model's own answer beside it. This is the
+ * file a retraining run starts from, so it carries the image path and both classes.
+ */
+router.get('/corrections.csv', authenticate, requireOrg, async (req: OrgRequest, res: Response, next: NextFunction) => {
+  try {
+    const rows = await prisma.prediction.findMany({
+      where: { reviewStatus: 'CORRECTED', inspection: { orgId: req.org!.id } },
+      include: {
+        inspection: {
+          select: {
+            id: true,
+            imagePath: true,
+            panel: { select: { panelCode: true } },
+            site: { select: { name: true } },
+          },
+        },
+      },
+      orderBy: { reviewedAt: 'desc' },
+      take: 5000,
+    });
+
+    const header = [
+      'inspection_id',
+      'panel_code',
+      'site',
+      'image_path',
+      'predicted_class',
+      'confidence',
+      'corrected_class',
+      'review_note',
+      'reviewed_at',
+    ].join(',');
+
+    const body = rows
+      .map(r =>
+        [
+          r.inspection.id,
+          r.inspection.panel?.panelCode,
+          r.inspection.site?.name,
+          r.inspection.imagePath,
+          r.predictedClass,
+          r.confidence,
+          r.reviewedClass,
+          r.reviewNote,
+          r.reviewedAt ? r.reviewedAt.toISOString() : '',
+        ]
+          .map(csvCell)
+          .join(',')
+      )
+      .join('\n');
+
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="solarmind-corrections.csv"');
+    return res.send(`${header}\n${body}${body ? '\n' : ''}`);
+  } catch (err) {
+    next(err);
+  }
+});
+
 export default router;
