@@ -96,11 +96,11 @@ export const Footer: React.FC = () => {
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border border-solar-teal/30 bg-solar-teal/10 font-bold text-white hover:border-solar-teal/60"
-              aria-label="Hady Sleam — portfolio"
+              aria-label="Hady Sleam — developer"
             >
               <span>Hady Sleam</span>
               <span className="text-slate-400" aria-hidden="true">·</span>
-              <span className="font-medium text-slate-300">Portfolio</span>
+              <span className="font-medium text-slate-300">Developer</span>
             </a>
             <a
               href="tel:+201008236359"
