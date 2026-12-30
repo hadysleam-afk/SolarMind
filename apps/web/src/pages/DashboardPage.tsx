@@ -11,6 +11,7 @@ import {
   TrendingUp,
   Cpu,
   RefreshCw,
+  Camera,
 } from 'lucide-react';
 import {
   BarChart,
@@ -153,9 +154,26 @@ export const DashboardPage: React.FC = () => {
                 Breakdown of panel conditions across recent inspections
               </p>
             </div>
-            <DemoBadge type={countBadge} />
+            {data.completedInspections > 0 && <DemoBadge type={countBadge} />}
           </div>
 
+          {data.completedInspections === 0 ? (
+            // The first screen a new customer sees. Four zeros and an empty chart read as a
+            // broken product; one sentence and one button read as a product waiting for its
+            // first inspection.
+            <div className="h-64 w-full flex flex-col items-center justify-center text-center gap-3 rounded-xl border border-dashed border-solar-navy-border">
+              <Camera className="w-8 h-8 text-solar-teal/70" />
+              <p className="text-sm font-semibold text-white">{t('emptyChartTitle')}</p>
+              <p className="text-xs text-slate-400 max-w-sm">{t('emptyChartBody')}</p>
+              <Link
+                to="/studio"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-solar-teal hover:bg-solar-teal-hover text-white text-xs font-bold shadow-glow transition-all"
+              >
+                <span>{t('emptyChartCta')}</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+          ) : (
           <div className="h-64 w-full pt-4">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 20 }}>
@@ -184,6 +202,7 @@ export const DashboardPage: React.FC = () => {
               </BarChart>
             </ResponsiveContainer>
           </div>
+          )}
         </div>
 
         {/* System & Model Health Summary (1 col) */}
