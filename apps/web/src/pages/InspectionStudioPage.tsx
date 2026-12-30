@@ -201,8 +201,8 @@ export const InspectionStudioPage: React.FC = () => {
       setErrorMsg('Unsupported image format. Please select a JPEG, PNG, or WEBP image.');
       return;
     }
-    if (file.size > 10 * 1024 * 1024) {
-      setErrorMsg('File size exceeds maximum limit of 10 MB.');
+    if (file.size > 4 * 1024 * 1024) {
+      setErrorMsg('File size exceeds the 4 MB limit. A phone photo is usually under 4 MB; if not, resize it first.');
       return;
     }
     setSelectedFile(file);
