@@ -16,6 +16,23 @@ if (!testDatabaseUrl || !/^postgres(ql)?:\/\//i.test(testDatabaseUrl)) {
       '(for example postgresql://user:pass@host/solarmind_test?sslmode=require).',
   );
 }
+// The suite deletes every row in the database it points at, so it refuses any database
+// that looks like production. Point TEST_DATABASE_URL at a throwaway database, never at
+// the one the live site uses.
+const testDatabaseName = (() => {
+  try {
+    return new URL(testDatabaseUrl).pathname.replace(/^\//, '').toLowerCase();
+  } catch {
+    return '';
+  }
+})();
+if (!testDatabaseName || testDatabaseName === 'solarmind' || testDatabaseName.endsWith('_prod')) {
+  throw new Error(
+    'Refusing to run the API tests against "' + (testDatabaseName || 'an unnamed database') + '": ' +
+      'that looks like a production database. Set TEST_DATABASE_URL to a throwaway database such as solarmind_test.',
+  );
+}
+
 process.env.DATABASE_URL = testDatabaseUrl;
 process.env.UPLOAD_DIR = path.join(os.tmpdir(), 'solarmind-jest-uploads');
 
