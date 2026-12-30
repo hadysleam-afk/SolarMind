@@ -90,7 +90,18 @@ export const Footer: React.FC = () => {
         {/* Contact: the developer's own name and reachable details, written so a visitor can copy them. */}
         <div className="pt-8 mt-8 border-t border-solar-navy-border/50 flex flex-col sm:flex-row items-center justify-between gap-3">
           <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-4 gap-y-1.5 text-[13px]">
-            <span className="font-bold text-white">Hady Sleam</span>
+            {/* The credit lives here, in the footer, instead of floating over the product. */}
+            <a
+              href="https://hady-portfolio.pages.dev"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border border-solar-teal/30 bg-solar-teal/10 font-bold text-white hover:border-solar-teal/60"
+              aria-label="Hady Sleam — portfolio"
+            >
+              <span>Hady Sleam</span>
+              <span className="text-slate-400" aria-hidden="true">·</span>
+              <span className="font-medium text-slate-300">Portfolio</span>
+            </a>
             <a
               href="tel:+201008236359"
               className="text-solar-teal hover:text-white hover:underline font-mono"
