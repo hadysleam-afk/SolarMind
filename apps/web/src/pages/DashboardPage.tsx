@@ -237,7 +237,11 @@ export const DashboardPage: React.FC = () => {
                 <span>{t('dashDemoTitle')}</span>
               </p>
               <p className="text-[11px] leading-relaxed text-slate-300">
-                {t('dashDemoBody')}
+                {t('dashDemoBodyA')}{' '}
+                <span dir="ltr" className="font-mono text-[10px] text-solar-amber/90">
+                  services/ai-physics/weights/
+                </span>
+                {t('dashDemoBodyB')}
               </p>
             </div>
           </div>
