@@ -29,6 +29,7 @@ model User {
   createdWorkOrders  WorkOrder[]      @relation("WorkOrderCreator")
   workOrderEvents    WorkOrderEvent[]
   workOrderPhotos    WorkOrderPhoto[]
+  passwordResets     PasswordResetCode[]
 
   @@map("users")
 }
@@ -358,4 +359,19 @@ model WorkOrderPhoto {
 
   @@index([orgId])
   @@map("work_order_photos")
+}
+
+/// A one-time code that lets somebody set a new password without email delivery.
+/// Only its hash is stored; the code itself is shown once, to whoever issues it.
+model PasswordResetCode {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash  String
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@map("password_reset_codes")
 }
