@@ -53,3 +53,6 @@ dev.db-journal
 *.swo
 .DS_Store
 Thumbs.db
+
+# Uploaded inspection photos are user data, never repository content.
+apps/api/uploads/
