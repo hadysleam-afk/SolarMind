@@ -140,7 +140,15 @@ export const PerformanceAnalyticsPage: React.FC = () => {
           </button>
         </div>
 
-        <div className="h-80 w-full pt-4">
+        <div className="h-80 w-full pt-4 relative">
+          {data.length === 0 && (
+            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center text-center px-4">
+              <p className="text-sm font-semibold text-white">No readings yet</p>
+              <p className="text-xs text-slate-400 mt-1">
+                Run an inspection or add a site, and the telemetry shows up here.
+              </p>
+            </div>
+          )}
           <ResponsiveContainer width="100%" height="100%">
             {selectedMetric === 'power_irr' ? (
               <AreaChart data={data} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
