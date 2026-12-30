@@ -170,7 +170,7 @@ export const TeamPage: React.FC = () => {
                 <th className="px-4 py-3">{t('teamName')}</th>
                 <th className="px-4 py-3">{t('teamEmail')}</th>
                 <th className="px-4 py-3">{t('teamRole')}</th>
-                <th className="px-4 py-3">{t('teamJoined')}</th>
+                <th className="px-4 py-3 hidden sm:table-cell">{t('teamJoined')}</th>
                 <th className="px-4 py-3 text-end">{t('actions')}</th>
               </tr>
             </thead>
@@ -207,7 +207,7 @@ export const TeamPage: React.FC = () => {
                         </span>
                       )}
                     </td>
-                    <td className="px-4 py-3.5 text-slate-400">{formatDate(member.joinedAt)}</td>
+                    <td className="px-4 py-3.5 text-slate-400 hidden sm:table-cell">{formatDate(member.joinedAt)}</td>
                     <td className="px-4 py-3.5 text-end">
                       {editable && (
                         <button
