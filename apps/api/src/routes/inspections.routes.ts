@@ -9,8 +9,31 @@ import { notFound, inspectionScope, panelScope } from '../lib/authorization';
 import { aiService } from '../services/aiService';
 import { rateLimit, clientIp } from '../middleware/rateLimit';
 import { UPLOAD_DIR, IMAGE_CONTENT_TYPES } from '../lib/uploads';
+import { z } from 'zod';
 
 const router = Router();
+
+/**
+ * Below this confidence a prediction is flagged for a technician instead of being treated as
+ * an answer. It is a review trigger, not a quality claim about the model.
+ */
+const REVIEW_CONFIDENCE_THRESHOLD = 0.6;
+
+/** The classes the deployed classifier can return. A correction must be one of them. */
+const DEFECT_CLASSES = [
+  'Clean',
+  'Bird-Drop',
+  'Dusty',
+  'Snow-Covered',
+  'Electrical-Damage',
+  'Physical-Damage',
+];
+
+const reviewSchema = z.object({
+  decision: z.enum(['CONFIRMED', 'CORRECTED']),
+  correctedClass: z.string().max(40).optional(),
+  note: z.string().max(500).optional(),
+});
 
 if (!fs.existsSync(UPLOAD_DIR)) {
   fs.mkdirSync(UPLOAD_DIR, { recursive: true });
@@ -218,6 +241,8 @@ router.post(
           probabilitiesJson: JSON.stringify(predictionResponse.probabilities),
           inferenceTimeMs: predictionResponse.inference_time_ms,
           isMock: predictionResponse.is_mock,
+          // A result the model is not sure about goes to a human before anyone acts on it.
+          needsReview: predictionResponse.confidence < REVIEW_CONFIDENCE_THRESHOLD,
           statusNote:
             predictionResponse.model_version && predictionResponse.model_version !== 'none'
               ? `${predictionResponse.status} · model ${predictionResponse.model_version}`
@@ -458,5 +483,66 @@ router.get('/:id/image', authenticate, requireOrg, async (req: OrgRequest, res: 
     next(err);
   }
 });
+
+export default router;
+
+/**
+ * PATCH /api/v1/inspections/:id/prediction/review
+ *
+ * A technician agrees with the model or corrects it. The model's own answer is never
+ * overwritten: predictedClass and confidence stay as they were produced, and the decision is
+ * stored beside them so both can be exported for retraining.
+ */
+router.patch(
+  '/:id/prediction/review',
+  authenticate,
+  requireOrg,
+  requireOrgRole(['ENGINEER', 'ADMIN', 'OWNER']),
+  async (req: OrgRequest, res: Response, next: NextFunction) => {
+    try {
+      const body = reviewSchema.parse(req.body);
+
+      const inspection = await prisma.inspection.findFirst({
+        where: { id: req.params.id, ...inspectionScope(req.org!.id) },
+        include: { prediction: true },
+      });
+      if (!inspection || !inspection.prediction) return notFound(res, 'Prediction');
+
+      if (body.decision === 'CORRECTED') {
+        if (!body.correctedClass || !DEFECT_CLASSES.includes(body.correctedClass)) {
+          return res.status(400).json({
+            success: false,
+            error: `correctedClass must be one of: ${DEFECT_CLASSES.join(', ')}`,
+          });
+        }
+        if (body.correctedClass === inspection.prediction.predictedClass) {
+          return res.status(400).json({
+            success: false,
+            error: 'A correction must differ from the predicted class. Use CONFIRMED to agree with the model.',
+          });
+        }
+      }
+
+      const updated = await prisma.prediction.update({
+        where: { inspectionId: inspection.id },
+        data: {
+          reviewStatus: body.decision,
+          reviewedClass:
+            body.decision === 'CORRECTED'
+              ? (body.correctedClass as string)
+              : inspection.prediction.predictedClass,
+          reviewedByUserId: req.user?.id ?? null,
+          reviewNote: body.note ?? null,
+          reviewedAt: new Date(),
+          needsReview: false,
+        },
+      });
+
+      return res.json({ success: true, data: { prediction: updated } });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
 
 export default router;
