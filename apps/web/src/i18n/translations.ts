@@ -300,9 +300,9 @@ export const translations = {
       "Sites, inspections and reports belong to an account. Sign in and this page shows your own records instead of demo data.",
     sessionChecking: "Checking your session...",
     sessionExpired: "Your session ended. Sign in again to continue.",
-    demoBannerTitle: "Public demo: one real model run",
+    demoBannerTitle: "Pilot preview: one real model run",
     demoBannerBody:
-      "This is Hady Sleam's demo of SolarMind. The AI Studio lets you run the deployed classifier once on your own photo: one trial per visitor, and nothing is saved - the photo is deleted as soon as the answer is back. The other pages run on sample data. Sign in to keep your own records.",
+      "This is the pilot version of SolarMind. The AI Studio lets you run the deployed classifier once on your own photo: one trial per visitor, and nothing is saved - the photo is deleted as soon as the answer is back. The other pages run on sample data. Sign in to keep your own records.",
     demoResultNote:
       "Read-only demo: this is a fixed sample answer. No model ran and nothing was saved. Sign in to run a real inspection on your own account.",
     trialResultNote:
@@ -755,9 +755,9 @@ export const translations = {
       "المواقع والفحوصات والتقارير مربوطة بحساب. سجّل دخول والصفحة هتعرض سجلاتك إنت بدل بيانات العرض التجريبي.",
     sessionChecking: "بنراجع الجلسة...",
     sessionExpired: "الجلسة خلصت. سجّل الدخول تاني عشان تكمّل.",
-    demoBannerTitle: "ديمو عام: تجربة واحدة بموديل حقيقي",
+    demoBannerTitle: "نسخة بايلوت: تجربة واحدة بموديل حقيقي",
     demoBannerBody:
-      "ده ديمو SolarMind بتاع هادي سليم. استوديو الفحص بيشغّل الموديل المنشور مرة واحدة على صورتك: تجربة واحدة لكل زائر، ومفيش أي حاجة بتتحفظ - الصورة بتتمسح أول ما النتيجة تظهر. باقي الصفحات شغالة على بيانات تجريبية. سجّل الدخول عشان تحفظ سجلاتك.",
+      "دي النسخة التجريبية (بايلوت) من SolarMind. استوديو الفحص بيشغّل الموديل المنشور مرة واحدة على صورتك: تجربة واحدة لكل زائر، ومفيش أي حاجة بتتحفظ - الصورة بتتمسح أول ما النتيجة تظهر. باقي الصفحات شغالة على بيانات تجريبية. سجّل الدخول عشان تحفظ سجلاتك.",
     demoResultNote:
       "ديمو للقراءة فقط: دي نتيجة عيّنة ثابتة. الموديل ماشتغلش ومفيش حاجة اتحفظت. سجّل الدخول عشان تعمل فحص حقيقي على حسابك.",
     trialResultNote:
