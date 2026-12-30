@@ -35,7 +35,13 @@ const upload = multer({
     if (allowed.includes(file.mimetype)) {
       cb(null, true);
     } else {
-      cb(new Error(`Unsupported file type: ${file.mimetype}. Only JPEG, PNG, WEBP, and BMP are supported.`));
+      // A rejected file type is the caller's mistake, not a server fault: mark it so the
+      // error handler answers 400 with the reason instead of a generic 500.
+      const rejection: any = new Error(
+        `Unsupported file type: ${file.mimetype}. Only JPEG, PNG, WEBP, and BMP are supported.`,
+      );
+      rejection.statusCode = 400;
+      cb(rejection);
     }
   },
 });
