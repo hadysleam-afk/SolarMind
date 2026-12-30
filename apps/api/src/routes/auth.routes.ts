@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { authenticate, AuthRequest, signAccessToken } from '../middleware/auth';
 import { rateLimit, resetRateLimit, clientIp } from '../middleware/rateLimit';
+import crypto from 'crypto';
 
 const router = Router();
 
@@ -43,11 +44,36 @@ const registerSchema = z.object({
   organizationName: z.string().min(2, 'Organization name must be at least 2 characters').max(120).optional(),
 });
 
-const SELF_REGISTERED_ROLE = 'VIEWER';
+// Whoever registers owns the company that is opened with them. The account role used to
+// read VIEWER beside an OWNER membership, which told the person the opposite of the truth.
+const SELF_REGISTERED_ROLE = 'OWNER';
 
 const loginSchema = z.object({
   email: z.string().email('Invalid email address'),
   password: z.string().min(1, 'Password is required'),
+});
+
+const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, 'Current password is required'),
+  newPassword: z.string().min(8, 'Use at least 8 characters'),
+});
+
+const resetIssueSchema = z.object({ email: z.string().email('Invalid email address') });
+
+const resetCompleteSchema = z.object({
+  email: z.string().email('Invalid email address'),
+  code: z.string().min(4, 'Enter the code you were given'),
+  newPassword: z.string().min(8, 'Use at least 8 characters'),
+});
+
+const RESET_ADMIN_KEY = (process.env.RESET_ADMIN_KEY || '').trim();
+
+const resetCompleteLimiter = rateLimit({
+  name: 'password-reset',
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  key: req => clientIp(req),
+  message: 'Too many attempts. Try again in a few minutes.',
 });
 
 const loginIpLimiter = rateLimit({
@@ -237,6 +263,145 @@ router.post('/logout', authenticate, async (req: AuthRequest, res: Response, nex
     });
 
     return res.json({ success: true, message: 'Signed out. Every device will sign in again.' });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/v1/auth/password - change the password of the signed-in account
+router.post('/password', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const data = changePasswordSchema.parse(req.body);
+    if (BLOCKED_PASSWORDS.has(data.newPassword.toLowerCase())) {
+      return res.status(400).json({
+        success: false,
+        error: 'This password is not allowed. Choose a password that has not been published anywhere.',
+      });
+    }
+
+    const user = await prisma.user.findUnique({ where: { id: req.user!.id } });
+    if (!user) {
+      return res.status(401).json({ success: false, error: 'Sign in again.' });
+    }
+
+    const matches = await bcrypt.compare(data.currentPassword, user.passwordHash);
+    if (!matches) {
+      return res.status(401).json({
+        success: false,
+        error: 'The current password is not right.',
+        code: 'WRONG_PASSWORD',
+      });
+    }
+
+    const passwordHash = await bcrypt.hash(data.newPassword, await bcrypt.genSalt(10));
+    const updated = await prisma.user.update({
+      where: { id: user.id },
+      data: { passwordHash, tokenVersion: { increment: 1 } },
+      select: { id: true, email: true, role: true, tokenVersion: true },
+    });
+
+    // Every other session ends here; this one gets a token from the new generation so the
+    // person is not thrown out of the screen they just used.
+    const token = signAccessToken(updated);
+
+    return res.json({ success: true, message: 'Password changed. Other devices were signed out.', data: { token } });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * Issue a one-time reset code for an account (operator only).
+ *
+ * There is no email delivery in this stack, so the code is returned once, here, and the
+ * operator passes it to the person out of band. The code is stored only as a hash and it
+ * expires.
+ */
+router.post('/password-reset/issue', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    if (!RESET_ADMIN_KEY) {
+      return res.status(404).json({ success: false, error: 'Not found' });
+    }
+    const provided = req.header('x-admin-key')?.trim();
+    if (!provided || provided !== RESET_ADMIN_KEY) {
+      return res.status(403).json({ success: false, error: 'Forbidden' });
+    }
+
+    const { email } = resetIssueSchema.parse(req.body);
+    const user = await prisma.user.findUnique({ where: { email: email.toLowerCase() } });
+    if (!user) {
+      return res.status(404).json({ success: false, error: 'No account with that email.', code: 'ACCOUNT_NOT_FOUND' });
+    }
+
+    const code = crypto.randomInt(100000, 1000000).toString();
+    const codeHash = await bcrypt.hash(code, await bcrypt.genSalt(10));
+    const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
+
+    await prisma.passwordResetCode.create({ data: { userId: user.id, codeHash, expiresAt } });
+
+    return res.status(201).json({
+      success: true,
+      message: 'Give this code to the account holder. It works once, for one hour.',
+      data: { email: user.email, code, expiresAt: expiresAt.toISOString() },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/v1/auth/password-reset/complete - set a new password with that code
+router.post('/password-reset/complete', resetCompleteLimiter, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = resetCompleteSchema.parse(req.body);
+    if (BLOCKED_PASSWORDS.has(data.newPassword.toLowerCase())) {
+      return res.status(400).json({
+        success: false,
+        error: 'This password is not allowed. Choose a password that has not been published anywhere.',
+      });
+    }
+
+    const user = await prisma.user.findUnique({ where: { email: data.email.toLowerCase() } });
+    if (!user) {
+      return res.status(400).json({
+        success: false,
+        error: 'That code is not valid, or it has expired.',
+        code: 'RESET_INVALID',
+      });
+    }
+
+    const candidates = await prisma.passwordResetCode.findMany({
+      where: { userId: user.id, usedAt: null, expiresAt: { gt: new Date() } },
+      orderBy: { createdAt: 'desc' },
+      take: 5,
+    });
+
+    let matched: (typeof candidates)[number] | null = null;
+    for (const candidate of candidates) {
+      if (await bcrypt.compare(data.code, candidate.codeHash)) {
+        matched = candidate;
+        break;
+      }
+    }
+
+    if (!matched) {
+      return res.status(400).json({
+        success: false,
+        error: 'That code is not valid, or it has expired.',
+        code: 'RESET_INVALID',
+      });
+    }
+
+    const passwordHash = await bcrypt.hash(data.newPassword, await bcrypt.genSalt(10));
+
+    await prisma.$transaction([
+      prisma.user.update({
+        where: { id: user.id },
+        data: { passwordHash, tokenVersion: { increment: 1 } },
+      }),
+      prisma.passwordResetCode.update({ where: { id: matched.id }, data: { usedAt: new Date() } }),
+    ]);
+
+    return res.json({ success: true, message: 'Password set. Sign in with the new one.' });
   } catch (err) {
     next(err);
   }
