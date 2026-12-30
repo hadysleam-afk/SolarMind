@@ -22,6 +22,7 @@ interface AuthContextType {
   login: (email: string, password: string) => Promise<LoginResult>;
   loginDemo: (role?: 'ADMIN' | 'ENGINEER') => void;
   logout: () => void;
+  register: (input: { name: string; email: string; password: string; organizationName?: string }) => Promise<LoginResult>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -99,6 +100,40 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  /**
+   * Create an account. The API opens a company for the person and makes them its owner, so
+   * this returns a working session the same way signing in does.
+   */
+  const register = async (input: {
+    name: string;
+    email: string;
+    password: string;
+    organizationName?: string;
+  }): Promise<LoginResult> => {
+    try {
+      const res = await fetch('/api/v1/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+      });
+      const data = await res.json().catch(() => null);
+
+      if (res.ok && data?.success) {
+        persist(data.data.user, data.data.token);
+        return { ok: true };
+      }
+      if (res.status === 409) {
+        return { ok: false, error: 'An account with this email already exists. Sign in instead.' };
+      }
+      const detail = Array.isArray(data?.details) && data.details[0]?.message
+        ? data.details[0].message
+        : data?.error;
+      return { ok: false, error: detail || `Creating the account failed (HTTP ${res.status}).` };
+    } catch {
+      return { ok: false, error: 'The API is unreachable, so the account could not be created.' };
+    }
+  };
+
   const loginDemo = (role: 'ADMIN' | 'ENGINEER' = 'ENGINEER') => {
     persist(
       role === 'ADMIN'
@@ -145,6 +180,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         login,
         loginDemo,
         logout,
+        register,
       }}
     >
       {children}
