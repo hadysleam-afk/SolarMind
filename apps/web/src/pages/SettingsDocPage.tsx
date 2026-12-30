@@ -13,19 +13,28 @@ import {
   RefreshCw,
   Folder,
 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
 import { DemoBadge } from '../components/common/DemoBadge';
 
 export const SettingsDocPage: React.FC = () => {
   const { t } = useLanguage();
-  const { user, login, loginDemo, logout, isDemo } = useAuth();
+  const navigate = useNavigate();
+  const { user, login, register, loginDemo, logout, isDemo } = useAuth();
   const [healthData, setHealthData] = useState<any | null>(null);
   const [checking, setChecking] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [signingIn, setSigningIn] = useState(false);
   const [signInError, setSignInError] = useState<string | null>(null);
+  // A stranger needs a way in that does not exist yet: the sign-in panel had no door to
+  // create an account, so the only accounts were the ones made by hand.
+  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
+  const [fullName, setFullName] = useState('');
+  const [companyName, setCompanyName] = useState('');
+  const [signingUp, setSigningUp] = useState(false);
+  const [signUpError, setSignUpError] = useState<string | null>(null);
 
   /**
    * What the classifier is actually doing, not just whether the Python service answered.
@@ -83,6 +92,26 @@ export const SettingsDocPage: React.FC = () => {
       return;
     }
     setPassword('');
+  };
+
+  const handleSignUp = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setSigningUp(true);
+    setSignUpError(null);
+
+    const result = await register({
+      name: fullName.trim(),
+      email: email.trim(),
+      password,
+      organizationName: companyName.trim() || undefined,
+    });
+
+    setSigningUp(false);
+    if (!result.ok) {
+      setSignUpError(result.error || 'Could not create the account.');
+      return;
+    }
+    navigate('/dashboard');
   };
 
   const endpoints = [
@@ -203,7 +232,103 @@ export const SettingsDocPage: React.FC = () => {
               <p className="text-[11px] text-slate-400 leading-relaxed">{t('demoIdentityNote')}</p>
             )}
 
-            {isDemo ? (
+            {isDemo && authMode === 'signup' ? (
+              <form onSubmit={handleSignUp} className="space-y-3 text-xs">
+                <div>
+                  <h4 className="font-bold text-white text-sm">{t('signUpTitle')}</h4>
+                  <p className="text-[11px] text-slate-400 leading-relaxed mt-1">{t('signUpSubtitle')}</p>
+                </div>
+
+                {signUpError && (
+                  <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-300 text-[11px] flex items-start gap-2">
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                    <span>{signUpError}</span>
+                  </div>
+                )}
+
+                <div>
+                  <label className="text-slate-300" htmlFor="signup-name">
+                    {t('nameLabel')}
+                  </label>
+                  <input
+                    id="signup-name"
+                    type="text"
+                    autoComplete="name"
+                    required
+                    value={fullName}
+                    onChange={e => setFullName(e.target.value)}
+                    placeholder="Ahmed Hassan"
+                    className="w-full mt-1 bg-solar-navy-card border border-solar-navy-border rounded-xl px-3 py-2 text-white"
+                  />
+                </div>
+                <div>
+                  <label className="text-slate-300" htmlFor="signup-company">
+                    {t('companyLabel')}
+                  </label>
+                  <input
+                    id="signup-company"
+                    type="text"
+                    autoComplete="organization"
+                    value={companyName}
+                    onChange={e => setCompanyName(e.target.value)}
+                    placeholder="Noor O&M"
+                    className="w-full mt-1 bg-solar-navy-card border border-solar-navy-border rounded-xl px-3 py-2 text-white"
+                  />
+                </div>
+                <div>
+                  <label className="text-slate-300" htmlFor="signup-email">
+                    {t('emailLabel')}
+                  </label>
+                  <input
+                    id="signup-email"
+                    type="email"
+                    autoComplete="username"
+                    required
+                    value={email}
+                    onChange={e => setEmail(e.target.value)}
+                    placeholder="engineer@company.com"
+                    className="w-full mt-1 bg-solar-navy-card border border-solar-navy-border rounded-xl px-3 py-2 text-white font-mono"
+                    dir="ltr"
+                  />
+                </div>
+                <div>
+                  <label className="text-slate-300" htmlFor="signup-password">
+                    {t('passwordLabel')}
+                  </label>
+                  <input
+                    id="signup-password"
+                    type="password"
+                    autoComplete="new-password"
+                    required
+                    minLength={8}
+                    value={password}
+                    onChange={e => setPassword(e.target.value)}
+                    className="w-full mt-1 bg-solar-navy-card border border-solar-navy-border rounded-xl px-3 py-2 text-white font-mono"
+                    dir="ltr"
+                  />
+                  <p className="text-[10px] text-slate-500 mt-1">{t('passwordRule')}</p>
+                </div>
+                <button
+                  type="submit"
+                  disabled={signingUp}
+                  className={`w-full py-2 rounded-xl font-bold text-white ${
+                    signingUp ? 'bg-slate-600 cursor-not-allowed' : 'bg-solar-teal hover:bg-solar-teal-hover'
+                  }`}
+                >
+                  {signingUp ? t('loading') : t('signUp')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode('signin');
+                    setSignUpError(null);
+                  }}
+                  className="w-full text-[11px] text-solar-teal hover:underline"
+                >
+                  {t('haveAccount')}
+                </button>
+              </form>
+            ) : isDemo ? (
               <form onSubmit={handleSignIn} className="space-y-3 text-xs">
                 <div>
                   <h4 className="font-bold text-white text-sm">{t('signInTitle')}</h4>
@@ -256,6 +381,16 @@ export const SettingsDocPage: React.FC = () => {
                   }`}
                 >
                   {signingIn ? t('loading') : t('signIn')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode('signup');
+                    setSignInError(null);
+                  }}
+                  className="w-full py-2 rounded-xl bg-solar-navy-light text-solar-teal hover:text-white border border-solar-navy-border font-semibold"
+                >
+                  {t('createAccountCta')}
                 </button>
                 <p className="text-[10px] text-slate-500 leading-relaxed">{t('seedPasswordNote')}</p>
               </form>
