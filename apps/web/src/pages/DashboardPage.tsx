@@ -75,8 +75,11 @@ export const DashboardPage: React.FC = () => {
   // demonstration prediction is a demo fleet, and a measured one is labelled as measured
   // rather than carrying a demo tag over real numbers.
   const demo = data.systemStatus.isDemoMode;
-  const countBadge = demo ? 'demo' : 'measured';
-  const readingBadge = demo ? 'simulated' : 'measured';
+  // Nothing measured yet: the counters are honest zeros, and a "measured" tag on a zero
+  // reads as noise. The tag appears with the first real reading.
+  const hasData = data.completedInspections > 0 || data.registeredPanels > 0;
+  const countBadge = hasData ? (demo ? 'demo' : 'measured') : undefined;
+  const readingBadge = hasData ? (demo ? 'simulated' : 'measured') : undefined;
 
   return (
     <div className="space-y-8">
@@ -87,7 +90,7 @@ export const DashboardPage: React.FC = () => {
             <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
               {t('dashTitle')}
             </h1>
-            <DemoBadge type={data.systemStatus.isDemoMode ? 'demo' : 'measured'} />
+            {hasData && <DemoBadge type={data.systemStatus.isDemoMode ? 'demo' : 'measured'} />}
           </div>
           <p className="text-sm text-slate-400 mt-1 max-w-2xl">{t('dashSubtitle')}</p>
         </div>
@@ -95,7 +98,7 @@ export const DashboardPage: React.FC = () => {
           <button
             onClick={loadOverview}
             className="p-2 rounded-lg bg-solar-navy-light text-slate-300 hover:text-white border border-solar-navy-border transition-colors"
-            title="Refresh metrics"
+            title={t('dashRefresh')}
           >
             <RefreshCw className="w-4 h-4" />
           </button>
@@ -114,14 +117,14 @@ export const DashboardPage: React.FC = () => {
         <MetricCard
           title={t('statRegisteredPanels')}
           value={data.registeredPanels}
-          subtitle="Utility string modules"
+          subtitle={t('dashSubPanels')}
           icon={<Layers className="w-5 h-5" />}
           badge={countBadge}
         />
         <MetricCard
           title={t('statCompletedInspections')}
           value={data.completedInspections}
-          subtitle="Evaluated surveys"
+          subtitle={t('dashSubInspections')}
           icon={<CheckCircle className="w-5 h-5" />}
           badge={countBadge}
         />
@@ -129,7 +132,7 @@ export const DashboardPage: React.FC = () => {
           title={t('statAvgEfficiency')}
           value={data.averageEfficiencyPercent}
           unit="%"
-          subtitle="Theoretical STC reference 20.8%"
+          subtitle={t('dashSubEfficiency')}
           icon={<TrendingUp className="w-5 h-5" />}
           badge={readingBadge}
         />
@@ -137,7 +140,7 @@ export const DashboardPage: React.FC = () => {
           title={t('statMonitoredPower')}
           value={data.totalMonitoredPowerKw}
           unit="kW"
-          subtitle="Real-time array generation"
+          subtitle={t('dashSubPower')}
           icon={<Zap className="w-5 h-5 text-solar-amber" />}
           badge={readingBadge}
         />
@@ -151,7 +154,7 @@ export const DashboardPage: React.FC = () => {
             <div>
               <h3 className="font-bold text-white text-base">{t('defectDistribution')}</h3>
               <p className="text-xs text-slate-400 mt-0.5">
-                Breakdown of panel conditions across recent inspections
+                {t('dashChartSub')}
               </p>
             </div>
             {data.completedInspections > 0 && <DemoBadge type={countBadge} />}
@@ -211,30 +214,30 @@ export const DashboardPage: React.FC = () => {
 
           <div className="space-y-3 text-xs">
             <div className="flex items-center justify-between p-3 rounded-xl bg-solar-navy-deep border border-solar-navy-border">
-              <span className="text-slate-300">FastAPI Service:</span>
+              <span className="text-slate-300">{t('dashAiService')}</span>
               <span className="inline-flex items-center gap-1.5 text-emerald-400 font-semibold">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                {data.systemStatus.aiServiceOnline ? 'Online (Port 8000)' : 'Offline (Local Fallback)'}
+                {data.systemStatus.aiServiceOnline ? t('dashAiOnline') : t('dashAiOffline')}
               </span>
             </div>
 
             <div className="flex items-center justify-between p-3 rounded-xl bg-solar-navy-deep border border-solar-navy-border">
-              <span className="text-slate-300">Database Engine:</span>
+              <span className="text-slate-300">{t('dashDatabase')}</span>
               <span className="text-solar-teal font-semibold font-mono">PostgreSQL / Prisma</span>
             </div>
 
             <div className="flex items-center justify-between p-3 rounded-xl bg-solar-navy-deep border border-solar-navy-border">
-              <span className="text-slate-300">Default Architecture:</span>
+              <span className="text-slate-300">{t('dashArchitecture')}</span>
               <span className="text-white font-semibold">MobileNetV3-Small (ONNX, fine-tuned)</span>
             </div>
 
             <div className="p-3.5 rounded-xl bg-solar-amber/10 border border-solar-amber/30 text-solar-amber space-y-1">
               <p className="font-bold flex items-center gap-1.5">
                 <AlertTriangle className="w-4 h-4" />
-                <span>Transparent Demonstration State</span>
+                <span>{t('dashDemoTitle')}</span>
               </p>
               <p className="text-[11px] leading-relaxed text-slate-300">
-                The classifier runs the trained ONNX model from `services/ai-physics/weights/`. When that file is absent the service answers in a clearly labelled demo fallback instead of a model prediction.
+                {t('dashDemoBody')}
               </p>
             </div>
           </div>
@@ -247,11 +250,11 @@ export const DashboardPage: React.FC = () => {
           <div>
             <h3 className="font-bold text-white text-base">{t('recentInspections')}</h3>
             <p className="text-xs text-slate-400 mt-0.5">
-              Historical inspection log with surface classification and review status
+              {t('dashLogSub')}
             </p>
           </div>
           <Link to="/reports" className="text-xs font-semibold text-solar-teal hover:underline">
-            View All Reports →
+            {t('dashViewReports')}
           </Link>
         </div>
 
@@ -259,13 +262,13 @@ export const DashboardPage: React.FC = () => {
           <table className="w-full text-xs text-start">
             <thead className="text-[11px] uppercase tracking-wider text-slate-400 bg-solar-navy-deep/60 border-b border-solar-navy-border">
               <tr>
-                <th className="px-4 py-3">Module Code</th>
-                <th className="px-4 py-3">Site Location</th>
-                <th className="px-4 py-3">Predicted State</th>
-                <th className="px-4 py-3">Confidence</th>
-                <th className="px-4 py-3">Review Status</th>
-                <th className="px-4 py-3">Date</th>
-                <th className="px-4 py-3 text-end">Actions</th>
+                <th className="px-4 py-3">{t('colModuleCode')}</th>
+                <th className="px-4 py-3">{t('colSite')}</th>
+                <th className="px-4 py-3">{t('colPredicted')}</th>
+                <th className="px-4 py-3">{t('colConfidence')}</th>
+                <th className="px-4 py-3">{t('colReview')}</th>
+                <th className="px-4 py-3">{t('colDate')}</th>
+                <th className="px-4 py-3 text-end">{t('colActions')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-solar-navy-border/40">
