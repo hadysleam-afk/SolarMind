@@ -286,7 +286,8 @@ export const Navbar: React.FC = () => {
                 className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold text-solar-teal bg-solar-teal/10 hover:bg-solar-teal/20 border border-solar-teal/30 transition-all whitespace-nowrap"
               >
                 <UserIcon className="w-3.5 h-3.5" />
-                <span className="hidden 2xl:inline">{t('navSignIn')}</span>
+                {/* The word stays visible: an icon alone is not a door somebody can find. */}
+                <span>{t('navSignIn')}</span>
               </Link>
             )}
 
