@@ -24,7 +24,7 @@ export const errorHandler = (
     if (err.code === 'LIMIT_FILE_SIZE') {
       return res.status(413).json({
         success: false,
-        error: 'Uploaded image file exceeds the 10MB limit',
+        error: 'Uploaded image file exceeds the 4MB limit',
       });
     }
     return res.status(400).json({
