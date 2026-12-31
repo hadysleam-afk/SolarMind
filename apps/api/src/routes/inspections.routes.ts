@@ -484,8 +484,6 @@ router.get('/:id/image', authenticate, requireOrg, async (req: OrgRequest, res: 
   }
 });
 
-export default router;
-
 /**
  * PATCH /api/v1/inspections/:id/prediction/review
  *
