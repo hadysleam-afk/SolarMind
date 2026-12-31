@@ -18,6 +18,12 @@ export const DEFAULT_SOILING_RATE_PER_DAY = 0.005;
 export const DEFAULT_NOCT = 45;
 
 /**
+ * How long a cleaning visit is assumed to hold a module clean. This is a stated assumption,
+ * not a measurement: the money view multiplies it by the daily loss and says so on screen.
+ */
+export const DEFAULT_RECOVERY_HORIZON_DAYS = 30;
+
+/**
  * Share of a module's output assumed lost while a defect of each class is open.
  * These are documented defaults, not measurements: the API returns them with the
  * ranking so the customer can see what the order is based on.
@@ -334,6 +340,10 @@ export interface PriorityInput {
   specificYieldKwhPerKwpPerDay?: number | null;
   /** Inspections behind this row: every run creates one, so the count is how often it was seen. */
   inspectionCount?: number;
+  /** What one cleaning visit costs this customer, in their currency. Null when they have not said. */
+  cleaningCostPerVisit?: number | null;
+  /** Days the fault is assumed to stay fixed after a cleaning visit. */
+  recoveryHorizonDays?: number;
 }
 
 export interface PriorityItem {
@@ -351,6 +361,22 @@ export interface PriorityItem {
   currency: string | null;
   rank: number;
   inspectionCount: number;
+  /** Energy the fault would give back over the recovery horizon if it is cleaned, kWh. */
+  recoverableEnergyKwh: number;
+  /** What that energy is worth in the customer's currency. Null without a price. */
+  recoveredValue: number | null;
+  /** The customer's own cost of one cleaning visit, when they have entered it. */
+  cleaningCost: number | null;
+  /** Recovered value minus cleaning cost. Null when either side is unknown. */
+  netValue: number | null;
+  /** Days of lost revenue that pay for one cleaning visit. Null without a price or a cost. */
+  paybackDays: number | null;
+  /**
+   * What this row assumes. Every figure above rests on a factor the customer did not
+   * measure, so the screen can say which numbers are assumptions instead of presenting
+   * them as readings.
+   */
+  assumptions: string[];
 }
 
 /**
@@ -379,6 +405,27 @@ export const rankPriorities = (
     const dailyLoss = item.pricePerKwh === null ? null : dailyEnergyLossKwh * item.pricePerKwh;
     const expectedLoss = dailyLoss === null ? null : dailyLoss * daysOpen;
 
+    // The money view: what cleaning this fault is worth against what the visit costs.
+    const horizonDays = item.recoveryHorizonDays ?? DEFAULT_RECOVERY_HORIZON_DAYS;
+    const recoverableEnergyKwh = dailyEnergyLossKwh * horizonDays;
+    const recoveredValue =
+      item.pricePerKwh === null ? null : recoverableEnergyKwh * item.pricePerKwh;
+    const cleaningCost = item.cleaningCostPerVisit ?? null;
+    const netValue =
+      recoveredValue === null || cleaningCost === null ? null : recoveredValue - cleaningCost;
+    const paybackDays =
+      dailyLoss === null || dailyLoss <= 0 || cleaningCost === null
+        ? null
+        : cleaningCost / dailyLoss;
+
+    const assumptions = [
+      `Severity ${severity} is a fixed factor for "${item.predictedClass ?? 'unclassified'}", not a measurement.`,
+      `Sun hours per day: ${sunHours} kWh per kW per day${item.specificYieldKwhPerKwpPerDay ? ' (the site\'s own value)' : ' (default)'}.`,
+      `The fault is assumed to stay fixed for ${horizonDays} days after one cleaning visit.`,
+    ];
+    if (item.pricePerKwh === null) assumptions.push('No electricity price is set for this site, so no money figure is shown.');
+    if (cleaningCost === null) assumptions.push('No cleaning cost is set for this site, so the cost side is empty.');
+
     return {
       inspectionId: item.inspectionId,
       panelCode: item.panelCode,
@@ -393,6 +440,12 @@ export const rankPriorities = (
       currency: item.currency ?? currency,
       rank: 0,
       inspectionCount: item.inspectionCount ?? 1,
+      recoverableEnergyKwh,
+      recoveredValue,
+      cleaningCost,
+      netValue,
+      paybackDays,
+      assumptions,
     };
   });
 
