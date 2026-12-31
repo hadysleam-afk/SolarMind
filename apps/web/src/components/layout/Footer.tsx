@@ -118,7 +118,6 @@ export const Footer: React.FC = () => {
           <p>© {new Date().getFullYear()} {t('footRights')}</p>
           <div className="flex items-center gap-4">
             <span className="text-slate-400">{t('footBilingual')}</span>
-            <span className="text-solar-teal">{t('footMonorepo')}</span>
           </div>
         </div>
       </div>
