@@ -667,6 +667,28 @@ export const api = {
     }
   },
 
+  /**
+   * Preview (dryRun) or import a CSV of readings for one site. The screen always previews
+   * first, so a rejected row is seen before anything is written.
+   */
+  async importReadings(
+    siteId: string,
+    body: { csv: string; mapping: Record<string, string>; dryRun: boolean; panelId?: string }
+  ): Promise<any> {
+    const res = await fetch(`${API_BASE}/sites/${siteId}/readings/import`, {
+      method: 'POST',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(body),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const detail = json?.error || `Import failed (${res.status})`;
+      const firstError = json?.data?.errors?.[0];
+      throw new Error(firstError ? `${detail} — line ${firstError.line}: ${firstError.error}` : detail);
+    }
+    return json.data;
+  },
+
   async getSites(): Promise<any[]> {
     try {
       const res = await fetch(`${API_BASE}/sites`, { headers: authHeaders() });
