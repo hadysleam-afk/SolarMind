@@ -189,66 +189,18 @@ router.post(
         return notFound(res, 'Solar panel');
       }
 
-      // 1. Run inference via AI service client
-      const predictionResponse = await aiService.predict(req.file.path, modelName);
-
-      // Determine inspection review status based on prediction
-      let inspectionStatus = 'COMPLETED';
-      if (['Electrical-Damage', 'Physical-Damage'].includes(predictionResponse.predicted_class)) {
-        inspectionStatus = 'FLAGGED';
-      } else if (['Bird-Drop', 'Dusty', 'Snow-Covered'].includes(predictionResponse.predicted_class)) {
-        inspectionStatus = 'REVIEW_NEEDED';
-      }
-
-      // 2. Persist Inspection
-      const inspection = await prisma.inspection.create({
-        data: {
-          panelId: panel.id,
-          userId,
-          orgId,
-          imagePath: `/uploads/${req.file.filename}`,
-          originalFilename: req.file.originalname,
-          notes: notes || undefined,
-          status: inspectionStatus,
-        },
+      // 1-3. Run the model, store the inspection, its photo copy and the prediction.
+      const stored = await analyzeAndStorePhoto({
+        file: req.file,
+        panel,
+        userId,
+        orgId,
+        modelName,
+        notes,
       });
-
-      // The photo also goes into the database. The upload directory is wiped by every
-      // deploy on a free instance, and a report whose photograph has vanished describes a
-      // defect it cannot show.
-      try {
-        await prisma.inspectionImage.create({
-          data: {
-            inspectionId: inspection.id,
-            data: fs.readFileSync(req.file.path),
-            mime: req.file.mimetype,
-          },
-        });
-      } catch (imageErr: any) {
-        // The inspection itself is already stored; a failed copy must not undo it.
-        console.warn(`[inspections] could not store the image for ${inspection.id}: ${imageErr.message}`);
-      }
-
-      // 3. Persist Prediction
-      const prediction = await prisma.prediction.create({
-        data: {
-          inspectionId: inspection.id,
-          modelName: predictionResponse.model_name,
-          modelArchitecture: predictionResponse.model_architecture,
-          predictedClass: predictionResponse.predicted_class,
-          classIndex: predictionResponse.class_index,
-          confidence: predictionResponse.confidence,
-          probabilitiesJson: JSON.stringify(predictionResponse.probabilities),
-          inferenceTimeMs: predictionResponse.inference_time_ms,
-          isMock: predictionResponse.is_mock,
-          // A result the model is not sure about goes to a human before anyone acts on it.
-          needsReview: predictionResponse.confidence < REVIEW_CONFIDENCE_THRESHOLD,
-          statusNote:
-            predictionResponse.model_version && predictionResponse.model_version !== 'none'
-              ? `${predictionResponse.status} · model ${predictionResponse.model_version}`
-              : predictionResponse.status,
-        },
-      });
+      const inspection = stored.inspection;
+      const prediction = stored.prediction;
+      const predictionResponse = stored.predictionResponse;
 
       // 4. If sensor measurements provided, run physics calculations and persist
       let measurement = null;
@@ -538,6 +490,244 @@ router.patch(
 
       return res.json({ success: true, data: { prediction: updated } });
     } catch (err) {
+      next(err);
+    }
+  }
+);
+
+
+/**
+ * Run the model on one photo and store everything that belongs to that run: the inspection
+ * row, a copy of the photo in the database, and the prediction with its review flag.
+ *
+ * The single upload and the batch upload both go through here, so a rule about confidence,
+ * review or storage cannot drift between them.
+ */
+async function analyzeAndStorePhoto(opts: {
+  file: { path: string; originalname: string; mimetype: string };
+  panel: { id: string };
+  userId: string;
+  orgId: string;
+  modelName: string;
+  notes?: string;
+}) {
+  const { file, panel, userId, orgId, modelName, notes } = opts;
+
+  const predictionResponse = await aiService.predict(file.path, modelName);
+
+  // Determine inspection review status based on prediction
+  let inspectionStatus = 'COMPLETED';
+  if (['Electrical-Damage', 'Physical-Damage'].includes(predictionResponse.predicted_class)) {
+    inspectionStatus = 'FLAGGED';
+  } else if (['Bird-Drop', 'Dusty', 'Snow-Covered'].includes(predictionResponse.predicted_class)) {
+    inspectionStatus = 'REVIEW_NEEDED';
+  }
+
+  const inspection = await prisma.inspection.create({
+    data: {
+      panelId: panel.id,
+      userId,
+      orgId,
+      imagePath: `/uploads/${file.path.split('/').pop()}`,
+      originalFilename: file.originalname,
+      notes: notes || undefined,
+      status: inspectionStatus,
+    },
+  });
+
+  // The photo also goes into the database. The upload directory is wiped by every deploy on
+  // a free instance, and a report whose photograph has vanished describes a defect it cannot
+  // show.
+  try {
+    await prisma.inspectionImage.create({
+      data: {
+        inspectionId: inspection.id,
+        data: fs.readFileSync(file.path),
+        mime: file.mimetype,
+      },
+    });
+  } catch (imageErr: any) {
+    // The inspection itself is already stored; a failed copy must not undo it.
+    console.warn(`[inspections] could not store the image for ${inspection.id}: ${imageErr.message}`);
+  }
+
+  const prediction = await prisma.prediction.create({
+    data: {
+      inspectionId: inspection.id,
+      modelName: predictionResponse.model_name,
+      modelArchitecture: predictionResponse.model_architecture,
+      predictedClass: predictionResponse.predicted_class,
+      classIndex: predictionResponse.class_index,
+      confidence: predictionResponse.confidence,
+      probabilitiesJson: JSON.stringify(predictionResponse.probabilities),
+      inferenceTimeMs: predictionResponse.inference_time_ms,
+      isMock: predictionResponse.is_mock,
+      // A result the model is not sure about goes to a human before anyone acts on it.
+      needsReview: predictionResponse.confidence < REVIEW_CONFIDENCE_THRESHOLD,
+      statusNote:
+        predictionResponse.model_version && predictionResponse.model_version !== 'none'
+          ? `${predictionResponse.status} · model ${predictionResponse.model_version}`
+          : predictionResponse.status,
+    },
+  });
+
+  return { inspection, prediction, predictionResponse };
+}
+
+/** A crew photographs a whole string in one go; more than this is a job for the CSV path. */
+const MAX_BATCH_FILES = 20;
+
+/**
+ * POST /api/v1/inspections/batch
+ *
+ * Many photos for one site, with an answer per photo. A photo that fails is reported in its
+ * own row and does not cancel the ones after it: a crew that shot forty modules should not
+ * lose thirty-nine because one file was not an image.
+ *
+ * Body: siteId (required), panelId (one panel for every photo) or panelIds (a JSON array, one
+ * entry per file, in the same order). Photos only: a sensor reading is a measurement, and a
+ * batch of photos is not a batch of readings.
+ */
+router.post(
+  '/batch',
+  authenticate,
+  requireOrg,
+  upload.array('images', MAX_BATCH_FILES),
+  async (req: OrgRequest, res: Response, next: NextFunction) => {
+    const files = (req.files as Express.Multer.File[] | undefined) ?? [];
+    const discardAll = () => {
+      for (const f of files) {
+        try {
+          if (fs.existsSync(f.path)) fs.unlinkSync(f.path);
+        } catch {
+          // A photo we cannot delete is not worth failing the request over.
+        }
+      }
+    };
+
+    try {
+      if (files.length === 0) {
+        return res.status(400).json({ success: false, error: 'No image files uploaded' });
+      }
+
+      const { siteId, panelId, modelName = 'default' } = req.body;
+
+      if (!siteId) {
+        discardAll();
+        return res.status(400).json({
+          success: false,
+          error: 'siteId is required: a batch belongs to one site',
+        });
+      }
+
+      const site = await prisma.solarSite.findFirst({
+        where: { id: siteId, orgId: req.org!.id },
+      });
+      if (!site) {
+        discardAll();
+        return notFound(res, 'Solar site');
+      }
+
+      // Which panel each photo belongs to, in upload order.
+      let panelIds: string[] = [];
+      if (req.body.panelIds) {
+        try {
+          const parsed = JSON.parse(req.body.panelIds);
+          if (!Array.isArray(parsed)) throw new Error('not an array');
+          panelIds = parsed.map((v: unknown) => String(v));
+        } catch {
+          discardAll();
+          return res.status(400).json({
+            success: false,
+            error: 'panelIds must be a JSON array of panel ids, one per photo',
+          });
+        }
+        if (panelIds.length !== files.length) {
+          discardAll();
+          return res.status(400).json({
+            success: false,
+            error: `panelIds has ${panelIds.length} entries for ${files.length} photos`,
+          });
+        }
+      } else if (panelId) {
+        panelIds = files.map(() => String(panelId));
+      } else {
+        discardAll();
+        return res.status(400).json({
+          success: false,
+          error: 'panelId or panelIds is required: every photo needs a panel',
+        });
+      }
+
+      // Only panels of this site, and only panels this company owns.
+      const uniqueIds = Array.from(new Set(panelIds));
+      const panels = await prisma.solarPanel.findMany({
+        where: { id: { in: uniqueIds }, siteId: site.id, ...panelScope(req.org!.id) },
+      });
+      const panelById = new Map(panels.map((p) => [p.id, p]));
+
+      const results: Array<Record<string, unknown>> = [];
+      for (let index = 0; index < files.length; index += 1) {
+        const file = files[index];
+        const panel = panelById.get(panelIds[index]);
+
+        if (!panel) {
+          results.push({
+            index,
+            filename: file.originalname,
+            status: 'failed',
+            error: 'Panel not found in this site',
+          });
+          continue;
+        }
+
+        try {
+          const stored = await analyzeAndStorePhoto({
+            file,
+            panel,
+            userId: req.user!.id,
+            orgId: req.org!.id,
+            modelName,
+          });
+          results.push({
+            index,
+            filename: file.originalname,
+            status: 'saved',
+            inspectionId: stored.inspection.id,
+            panelId: panel.id,
+            predictedClass: stored.predictionResponse.predicted_class,
+            confidence: stored.predictionResponse.confidence,
+            needsReview: stored.prediction.needsReview,
+            isMock: stored.predictionResponse.is_mock,
+          });
+        } catch (fileErr: any) {
+          // One bad photo must not take the batch down with it.
+          results.push({
+            index,
+            filename: file.originalname,
+            status: 'failed',
+            error: fileErr.message || 'Inference failed for this photo',
+          });
+        }
+      }
+
+      const saved = results.filter((r) => r.status === 'saved').length;
+      const failed = results.length - saved;
+
+      return res.status(saved > 0 ? 201 : 422).json({
+        success: saved > 0,
+        message:
+          failed === 0
+            ? `All ${saved} photos analyzed and stored`
+            : `${saved} of ${results.length} photos analyzed and stored`,
+        data: {
+          site: { id: site.id, name: site.name },
+          summary: { total: results.length, saved, failed },
+          results,
+        },
+      });
+    } catch (err) {
+      discardAll();
       next(err);
     }
   }
