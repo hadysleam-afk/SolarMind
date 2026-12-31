@@ -304,3 +304,76 @@ describe('a defect stops costing money when the job closes', () => {
     expect(defectCounterStopsAt([wo('DONE', future)], now).toISOString()).toBe(now.toISOString());
   });
 });
+
+describe('the money view on a fault', () => {
+  const base = {
+    inspectionId: 'i1',
+    predictedClass: 'Dusty',
+    panelCode: 'M01',
+    siteName: 'Riyadh',
+    ratedPowerWatts: 550,
+    inspectionDate: new Date(Date.UTC(2026, 11, 1)),
+    now: new Date(Date.UTC(2026, 11, 11)),
+    pricePerKwh: 0.2,
+    currency: 'SAR',
+    specificYieldKwhPerKwpPerDay: 5,
+  };
+
+  it('turns a fault into recovered value, cleaning cost and payback', () => {
+    const [row] = rankPriorities([{ ...base, cleaningCostPerVisit: 40 }], null);
+
+    // Dusty severity 0.05 × 0.55 kW × 5 sun hours = 0.1375 kWh a day.
+    expect(row.dailyEnergyLossKwh).toBeCloseTo(0.1375, 6);
+    // Over the 30-day horizon that is 4.125 kWh, worth 0.825 at 0.2 per kWh.
+    expect(row.recoverableEnergyKwh).toBeCloseTo(4.125, 6);
+    expect(row.recoveredValue).toBeCloseTo(0.825, 6);
+    expect(row.cleaningCost).toBe(40);
+    expect(row.netValue).toBeCloseTo(0.825 - 40, 6);
+    // 40 of cleaning against 0.0275 a day of loss: about 1455 days to pay for itself.
+    expect(row.paybackDays).toBeCloseTo(40 / 0.0275, 3);
+  });
+
+  it('says which numbers are assumptions instead of showing them as readings', () => {
+    const [row] = rankPriorities([{ ...base, cleaningCostPerVisit: 40 }], null);
+    const text = row.assumptions.join(' ');
+    expect(text).toContain('fixed factor');
+    expect(text).toContain('Sun hours per day: 5');
+    expect(text).toContain('30 days');
+    expect(text).toContain('site\'s own value');
+  });
+
+  it('marks the defaults as defaults when the site has no values of its own', () => {
+    const [row] = rankPriorities(
+      [{ ...base, specificYieldKwhPerKwpPerDay: null, cleaningCostPerVisit: null }],
+      null
+    );
+    const text = row.assumptions.join(' ');
+    expect(text).toContain('(default)');
+    expect(text).toContain('No cleaning cost is set');
+    expect(row.cleaningCost).toBeNull();
+    expect(row.netValue).toBeNull();
+    expect(row.paybackDays).toBeNull();
+  });
+
+  it('shows no money at all when the site has no tariff', () => {
+    const [row] = rankPriorities(
+      [{ ...base, pricePerKwh: null, cleaningCostPerVisit: 40 }],
+      null
+    );
+    expect(row.recoveredValue).toBeNull();
+    expect(row.netValue).toBeNull();
+    expect(row.paybackDays).toBeNull();
+    // The energy side still works, because it does not depend on a price.
+    expect(row.recoverableEnergyKwh).toBeGreaterThan(0);
+    expect(row.assumptions.join(' ')).toContain('No electricity price is set');
+  });
+
+  it('honours a recovery horizon the caller sets', () => {
+    const [row] = rankPriorities(
+      [{ ...base, cleaningCostPerVisit: 40, recoveryHorizonDays: 90 }],
+      null
+    );
+    expect(row.recoverableEnergyKwh).toBeCloseTo(0.1375 * 90, 6);
+    expect(row.assumptions.join(' ')).toContain('90 days');
+  });
+});
