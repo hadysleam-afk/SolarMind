@@ -267,6 +267,7 @@ router.get(
         pricePerKwh: ins.panel.site.economics?.pricePerKwh ?? null,
         currency: ins.panel.site.economics?.currency ?? null,
         specificYieldKwhPerKwpPerDay: ins.panel.site.economics?.specificYieldKwhPerKwpPerDay ?? null,
+        cleaningCostPerVisit: ins.panel.site.economics?.cleaningCostPerVisit ?? null,
       }));
 
       const ranked = rankPriorities(items, null);
