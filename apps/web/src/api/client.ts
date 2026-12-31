@@ -348,6 +348,25 @@ export const api = {
   },
 
   /**
+   * Many photos for one site in one request.
+   *
+   * The API answers per photo, so a file the model could not classify comes back as its own
+   * failed row instead of losing the rest of the batch.
+   */
+  async batchUploadInspections(formData: FormData): Promise<{ summary: any; results: any[] }> {
+    const res = await fetch(`${API_BASE}/inspections/batch`, {
+      method: 'POST',
+      headers: authHeaders(),
+      body: formData,
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok && !json?.data) {
+      throw new Error(json?.error || `The batch was not uploaded (HTTP ${res.status}).`);
+    }
+    return json?.data;
+  },
+
+  /**
    * Persisted inspection history. `mine: true` asks the API for the signed-in
    * user's own readings only; without it the whole site history is returned.
    */
