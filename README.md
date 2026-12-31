@@ -9,7 +9,7 @@
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16+-4169e1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
 [![Prisma](https://img.shields.io/badge/Prisma-ORM-2d3748?logo=prisma&logoColor=white)](https://www.prisma.io/)
 
-A solar operations platform that pairs panel image inspection with real photovoltaic physics, so a visual defect is always tied to the electrical loss it actually causes.
+**Know what each panel is losing, and what it costs, before the output curve shows it.** SolarMind reads a photo of a module, names the surface condition, prices the loss in your own currency, and turns it into a work order with a date on it.
 
 **[Live demo](https://solarmind-virid.vercel.app)** · **[API health](https://solarmind-virid.vercel.app/api/v1/health)** · **[API docs](docs/api.md)**
 
@@ -17,9 +17,9 @@ A solar operations platform that pairs panel image inspection with real photovol
 
 ## The problem
 
-Solar operations teams usually hold two disconnected records of the same asset: drone or handheld photos of panel surfaces, and electrical readings from the inverter. The photos show *what* looks wrong. The readings show *how much power* it costs. Connecting the two by hand is slow, and it is exactly the connection that decides whether a site visit is worth the trip.
+Output can fall for weeks before anyone can say why. The inverter portal shows that a string is underperforming. It does not say whether that is dust, a cracked module or a loose connector, which module to send a technician to, or whether cleaning this week pays for itself.
 
-SolarMind AI keeps both in one place: a registered site and its panels, an inspection photo classified into one of six surface conditions, and the measured voltage, current and irradiance turned into efficiency, cell temperature and thermally derated output.
+So cleaning runs on a fixed calendar, technicians go to the loudest alarm instead of the costliest fault, and nobody can put a number on what the delay cost. That number is what the cleaning and fault screens in this product exist to produce.
 
 ---
 
@@ -39,6 +39,10 @@ SolarMind AI keeps both in one place: a registered site and its panels, an inspe
 
 - **Asset registry** — solar sites with location and capacity, and panels with STC ratings, surface area and temperature coefficient. Every record belongs to the account that created it.
 - **Inspection studio** — upload a panel photo (JPEG, PNG, WEBP, up to 10 MB), optionally attach live electrical readings, and get a condition classification plus the coupled physics calculation.
+- **Cleaning decision** — how far each module sits from its own best observed output, the revenue lost per day, the cleaning interval that pays for itself, and the yearly cost of your current interval against that one. The gap is an indicator of soiling, not a measured soiling loss: that needs a clean reference module beside the array, and the screen says so.
+- **Fault priorities** — every open defect priced from the day it was found, ranked by money, so the top row is the one to fix first. A defect stops costing money when the work order that fixes it is verified or cancelled.
+- **Work orders** — created from a priority row, with an owner and a date, so the list reflects what was actually done rather than what was reported.
+- **Companies and roles** — owner, admin, engineer and technician, each company's sites and records separate from every other company's.
 - **Formal inspection reports** — a printable engineering sheet with the asset specification, the classification, the physical telemetry and the resulting efficiency.
 - **Performance analytics** — power against irradiance, efficiency against cell temperature, and CSV export for offline analysis.
 - **Physics lab** — an interactive photovoltaic calculator: `P = V·I`, `P_in = G·A`, `η = P/P_in × 100`, the NOCT cell-temperature model, thermal derating with the module coefficient, and I-V / P-V curve plotting.
@@ -55,6 +59,15 @@ SolarMind AI keeps both in one place: a registered site and its panels, an inspe
 | Snow-Covered | Coverage that drops output to near zero |
 | Electrical-Damage | Junction, bypass-diode or PID faults |
 | Physical-Damage | Cell cracks, glass fracture, delamination |
+
+---
+
+## Who it is for
+
+- **O&M contractors** carrying availability or performance-ratio commitments: the tool protects a contractual number and produces the evidence when the owner asks why output dropped.
+- **Asset owners** who need to audit what they pay an O&M provider for: is the cleaning interval right, is a fault being fixed or only being reported.
+- **EPC and installers** who need a per-array condition record at handover.
+- **Single-site operators** who need to know what to fix first, without a SCADA analyst.
 
 ---
 
@@ -113,7 +126,7 @@ The API owns the database and all access rules. The Python service is stateless:
 | Database | PostgreSQL (a free Neon database is enough) |
 | AI and physics | Python 3.11, FastAPI, PyTorch, torchvision, Pillow, NumPy, Pydantic |
 | Tests | Jest + Supertest (API), pytest (AI and physics) |
-| Deployment | Docker Compose locally, Render for the live demo |
+| Deployment | Docker Compose locally, Vercel for the live demo |
 
 ---
 
@@ -254,7 +267,7 @@ Full request and response shapes: [`docs/api.md`](docs/api.md).
 
 ## Security
 
-The platform is a portfolio demo, but it is built so one account cannot reach another account's data:
+Multi-company by design: one account cannot reach another account's data.
 
 - **Sign-in** — bcrypt password hashing, JWT access tokens with a unique `jti` and a 12-hour lifetime, and a minimum password length of 10 with a blocklist of published passwords.
 - **Identity on every request** — the token proves the signature; the account row supplies the identity and role, so a deleted account or a changed role takes effect immediately.
@@ -292,4 +305,4 @@ The platform is a portfolio demo, but it is built so one account cannot reach an
 - GitHub: [@hadysleam-afk](https://github.com/hadysleam-afk)
 - Portfolio: [hady-portfolio.pages.dev](https://hady-portfolio.pages.dev)
 
-Built as an engineering portfolio project: a real API, a real database, real physics, and an interface that says plainly what is measured and what is demonstrated.
+A working product with a public demo, a real classifier and a real database. It has not yet run on a customer's site; the first one-month pilot on a single site is the next step.
