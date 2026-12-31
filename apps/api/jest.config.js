@@ -1,5 +1,10 @@
 module.exports = {
   preset: 'ts-jest',
+  // Type-checking inside the test run costs minutes per suite and repeats what `tsc` already
+  // does before every deploy. The tests check behaviour; the compiler checks types.
+  transform: {
+    '^.+\\.tsx?$': ['ts-jest', { isolatedModules: true }],
+  },
   globalSetup: '<rootDir>/jest.globalSetup.js',
   setupFiles: ['<rootDir>/jest.setup.js'],
   setupFilesAfterEnv: ['<rootDir>/jest.teardown.js'],
