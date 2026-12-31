@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   Layers,
   LineChart,
+  Upload,
   FileText,
   Settings,
   Globe,
@@ -120,6 +121,7 @@ export const Navbar: React.FC = () => {
     // reachable, but a pilot user does not meet them in the menu.
     { to: '/assets', label: t('navAssets'), icon: Layers },
     { to: '/analytics', label: t('navAnalytics'), icon: LineChart },
+    { to: '/import', label: t('navImport'), icon: Upload },
     { to: '/reports', label: t('navReports'), icon: FileText },
     { to: '/cleaning', label: t('navCleaning'), icon: Droplets },
     { to: '/priorities', label: t('navPriorities'), icon: ListOrdered },
