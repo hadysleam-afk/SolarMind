@@ -12,6 +12,7 @@ import { ModelLabPage } from './pages/ModelLabPage';
 import { PhysicsLabPage } from './pages/PhysicsLabPage';
 import { AssetManagementPage } from './pages/AssetManagementPage';
 import { ReadingsImportPage } from './pages/ReadingsImportPage';
+import { BatchUploadPage } from './pages/BatchUploadPage';
 import { PerformanceAnalyticsPage } from './pages/PerformanceAnalyticsPage';
 import { InspectionReportsPage } from './pages/InspectionReportsPage';
 import { InspectionReportsListPage } from './pages/InspectionReportsListPage';
@@ -104,6 +105,14 @@ export const App: React.FC = () => {
                 element={
                   <RequireSession>
                     <ReadingsImportPage />
+                  </RequireSession>
+                }
+              />
+              <Route
+                path="/batch-upload"
+                element={
+                  <RequireSession>
+                    <BatchUploadPage />
                   </RequireSession>
                 }
               />
