@@ -122,6 +122,7 @@ export const Navbar: React.FC = () => {
     { to: '/assets', label: t('navAssets'), icon: Layers },
     { to: '/analytics', label: t('navAnalytics'), icon: LineChart },
     { to: '/import', label: t('navImport'), icon: Upload },
+  { to: '/batch-upload', label: t('navBatchUpload'), icon: Camera },
     { to: '/reports', label: t('navReports'), icon: FileText },
     { to: '/cleaning', label: t('navCleaning'), icon: Droplets },
     { to: '/priorities', label: t('navPriorities'), icon: ListOrdered },
