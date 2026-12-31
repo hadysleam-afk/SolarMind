@@ -11,6 +11,7 @@ import { InspectionStudioPage } from './pages/InspectionStudioPage';
 import { ModelLabPage } from './pages/ModelLabPage';
 import { PhysicsLabPage } from './pages/PhysicsLabPage';
 import { AssetManagementPage } from './pages/AssetManagementPage';
+import { ReadingsImportPage } from './pages/ReadingsImportPage';
 import { PerformanceAnalyticsPage } from './pages/PerformanceAnalyticsPage';
 import { InspectionReportsPage } from './pages/InspectionReportsPage';
 import { InspectionReportsListPage } from './pages/InspectionReportsListPage';
@@ -95,6 +96,14 @@ export const App: React.FC = () => {
                 element={
                   <RequireSession>
                     <AssetManagementPage />
+                  </RequireSession>
+                }
+              />
+              <Route
+                path="/import"
+                element={
+                  <RequireSession>
+                    <ReadingsImportPage />
                   </RequireSession>
                 }
               />
