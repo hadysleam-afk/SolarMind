@@ -1,24 +1,20 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Sun,
   Camera,
-  Cpu,
   Calculator,
-  ShieldAlert,
   ArrowRight,
   CheckCircle2,
-  Activity,
-  Layers,
   Sparkles,
-  ExternalLink,
   Zap,
+  Wallet,
+  Wrench,
+  Users,
 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
-import { DemoBadge } from '../components/common/DemoBadge';
 
 export const LandingPage: React.FC = () => {
-  const { t, locale, isRtl } = useLanguage();
+  const { t, isRtl } = useLanguage();
 
   const taxonomy = [
     { title: 'Clean', desc: 'Nominal surface without obstruction', color: 'from-emerald-500/20 to-teal-500/10' },
@@ -27,6 +23,46 @@ export const LandingPage: React.FC = () => {
     { title: 'Snow-Covered', desc: 'Cryogenic blockage reducing power to near zero', color: 'from-cyan-500/20 to-blue-500/10' },
     { title: 'Electrical-Damage', desc: 'Visible surface damage: burn marks, discolouration or cracked glass', color: 'from-rose-500/20 to-red-600/10' },
     { title: 'Physical-Damage', desc: 'Mechanical microcracks and cell fractures', color: 'from-purple-500/20 to-pink-500/10' },
+  ];
+
+  const steps = [
+    {
+      title: 'Photograph the module',
+      body: 'A phone or drone photo is enough. Six surface states come back: clean, dusty, bird droppings, snow, electrical damage, physical damage.',
+      tag: 'AI Inspection Studio',
+      tone: 'teal',
+    },
+    {
+      title: 'Turn the label into money',
+      body: 'Your kWh price, your site\u2019s own yield, the module\u2019s rated power and the days the fault has been open produce one figure you can take to a manager.',
+      tag: 'Cleaning decision · Fault priorities',
+      tone: 'amber',
+    },
+    {
+      title: 'Send someone',
+      body: 'The fault becomes a work order with an owner and a date. When it is verified, it leaves the list and stops counting as a loss.',
+      tag: 'Work orders · PDF report',
+      tone: 'cyan',
+    },
+  ];
+
+  const audience = [
+    {
+      title: 'O&M contractors',
+      body: 'Protect the availability or performance-ratio number you signed for, and hand the owner evidence when output drops.',
+    },
+    {
+      title: 'Asset owners',
+      body: 'Check the contractor you pay, in money rather than in monthly reports: is the cleaning interval right, is the fault being fixed.',
+    },
+    {
+      title: 'EPC and installers',
+      body: 'A per-array condition record at handover, which shortens the arguments during the defect-liability period.',
+    },
+    {
+      title: 'Single-site operators',
+      body: 'What to fix first, without a SCADA analyst and without a monitoring contract.',
+    },
   ];
 
   return (
@@ -39,16 +75,17 @@ export const LandingPage: React.FC = () => {
         <div className="relative z-10 max-w-3xl space-y-6">
           <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-solar-teal/10 border border-solar-teal/30 text-solar-teal text-xs font-semibold">
             <Sparkles className="w-3.5 h-3.5" />
-            <span>Interdisciplinary AI & Photovoltaic Physics Platform</span>
+            <span>Inspection and cleaning decisions for solar O&amp;M</span>
           </div>
 
           <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-white leading-tight">
-            Next-Generation <span className="text-gradient">Solar Asset</span> Analytics & Physics
+            Know what each panel is <span className="text-gradient">losing</span>, and what it costs, before the output curve shows it.
           </h1>
 
           <p className="text-base sm:text-lg text-slate-300 leading-relaxed max-w-2xl">
-            SolarMind AI combines deep residual computer vision with first-principles photovoltaic physics.
-            Inspect module surface defects, quantify conversion efficiencies, and estimate temperature deratings with full scientific transparency.
+            SolarMind reads a photo of a module, names the condition, and turns it into money: what the loss
+            costs per day, whether cleaning now pays for itself, and which fault to fix first. Arabic and
+            English, built for solar O&amp;M teams.
           </p>
 
           <div className="flex flex-wrap items-center gap-4 pt-2">
@@ -57,51 +94,82 @@ export const LandingPage: React.FC = () => {
               className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-solar-teal hover:bg-solar-teal-hover text-white font-bold text-sm shadow-glow transition-all transform hover:-translate-y-0.5"
             >
               <Camera className="w-4 h-4" />
-              <span>Launch AI Inspection Studio</span>
+              <span>Open the demo</span>
               <ArrowRight className={`w-4 h-4 ${isRtl ? 'rotate-180' : ''}`} />
             </Link>
 
-            <Link
-              to="/physics"
+            <a
+              href="mailto:hadysleam@gmail.com?subject=SolarMind%20pilot%20-%2015%20minutes"
               className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-solar-navy-light hover:bg-solar-navy-border text-white font-semibold text-sm border border-solar-navy-border transition-all"
             >
-              <Calculator className="w-4 h-4 text-solar-teal" />
-              <span>Explore Physics Lab</span>
-            </Link>
+              <Wallet className="w-4 h-4 text-solar-teal" />
+              <span>Book 15 minutes about your site</span>
+            </a>
 
             <Link
-              to="/dashboard"
+              to="/priorities"
               className="inline-flex items-center gap-2 px-5 py-3 rounded-xl text-slate-300 hover:text-white text-sm font-medium transition-colors"
             >
-              <span>View Dashboard</span>
+              <span>See fault priorities</span>
             </Link>
           </div>
 
           <p className="text-[11px] text-slate-400 leading-relaxed max-w-xl">{t('landingDemoNote')}</p>
 
-          {/* Quick Metrics Strip */}
-          <div className="pt-8 border-t border-solar-navy-border/60 grid grid-cols-2 sm:grid-cols-4 gap-4 text-start">
+          {/* What the screens answer */}
+          <div className="pt-8 border-t border-solar-navy-border/60 grid grid-cols-1 sm:grid-cols-3 gap-4 text-start">
             <div>
-              <p className="text-xs text-slate-400 font-medium">Deployed Classifier</p>
-              <p className="text-xl font-bold text-solar-teal">80.8%</p>
-              <p className="text-[10px] text-slate-400">Held-out test (99 images)</p>
+              <p className="text-xs text-slate-400 font-medium">Per day</p>
+              <p className="text-xl font-bold text-solar-teal">Your currency</p>
+              <p className="text-[10px] text-slate-400">Every open fault priced from the day it was found.</p>
             </div>
             <div>
-              <p className="text-xs text-slate-400 font-medium">On a New Source</p>
-              <p className="text-xl font-bold text-white">74.4%</p>
-              <p className="text-[10px] text-slate-400">Cross-dataset (117 images)</p>
+              <p className="text-xs text-slate-400 font-medium">Per visit</p>
+              <p className="text-xl font-bold text-white">Payback</p>
+              <p className="text-[10px] text-slate-400">Whether cleaning this week pays for itself.</p>
             </div>
             <div>
-              <p className="text-xs text-slate-400 font-medium">Defect Taxonomy</p>
-              <p className="text-xl font-bold text-solar-amber">6 Classes</p>
-              <p className="text-[10px] text-slate-400">Clean, Soiling, Cracks</p>
-            </div>
-            <div>
-              <p className="text-xs text-slate-400 font-medium">Physics Modeling</p>
-              <p className="text-xl font-bold text-cyan-400">P = V × I</p>
-              <p className="text-[10px] text-slate-400">NOCT Thermal Derating</p>
+              <p className="text-xs text-slate-400 font-medium">Per module</p>
+              <p className="text-xl font-bold text-solar-amber">One cause</p>
+              <p className="text-[10px] text-slate-400">The condition behind a drop the portal cannot explain.</p>
             </div>
           </div>
+        </div>
+      </section>
+
+      {/* How it works */}
+      <section className="glass-panel rounded-3xl p-8 sm:p-10 border border-solar-navy-border">
+        <div className="max-w-2xl mb-8">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-solar-teal/10 text-solar-teal text-xs font-semibold mb-3">
+            <Zap className="w-3.5 h-3.5" />
+            <span>How it works</span>
+          </div>
+          <h2 className="text-2xl font-bold text-white">One photo in, a priced decision out</h2>
+          <p className="text-sm text-slate-400 mt-2">
+            The inspection, the money and the work order are the same record, so the next person does not
+            have to reconstruct why a module was flagged.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          {steps.map((step, idx) => (
+            <div key={step.title} className="p-5 rounded-2xl bg-solar-navy-deep border border-solar-navy-border space-y-3">
+              <div
+                className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold text-sm ${
+                  step.tone === 'teal'
+                    ? 'bg-solar-teal/20 text-solar-teal'
+                    : step.tone === 'amber'
+                      ? 'bg-solar-amber/20 text-solar-amber'
+                      : 'bg-cyan-500/20 text-cyan-400'
+                }`}
+              >
+                {idx + 1}
+              </div>
+              <h3 className="font-bold text-white text-base">{step.title}</h3>
+              <p className="text-xs text-slate-400 leading-relaxed">{step.body}</p>
+              <div className="pt-2 text-[11px] text-solar-teal font-mono">{step.tag}</div>
+            </div>
+          ))}
         </div>
       </section>
 
@@ -110,17 +178,18 @@ export const LandingPage: React.FC = () => {
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
             <h2 className="text-2xl font-bold text-white tracking-tight">
-              Standard Photovoltaic Surface Taxonomy
+              What the model looks at
             </h2>
-            <p className="text-sm text-slate-400 mt-1">
-              Classifying modules across 6 critical operational states evaluated in research benchmarks.
+            <p className="text-sm text-slate-400 mt-1 max-w-2xl">
+              Six conditions, one photo each. Strongest on clean, dusty and snow; weakest on bird droppings
+              and on electrical and physical damage, where training photos are few.
             </p>
           </div>
           <Link
             to="/models"
             className="text-xs font-semibold text-solar-teal hover:underline inline-flex items-center gap-1"
           >
-            <span>View All Evaluated Models & Metrics</span>
+            <span>Model evaluation</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </Link>
         </div>
@@ -144,93 +213,46 @@ export const LandingPage: React.FC = () => {
         </div>
       </section>
 
-      {/* Workflow & Tri-Tier Architecture */}
-      <section className="glass-panel rounded-3xl p-8 sm:p-10 border border-solar-navy-border">
-        <div className="max-w-2xl mb-8">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-solar-teal/10 text-solar-teal text-xs font-semibold mb-3">
-            <Zap className="w-3.5 h-3.5" />
-            <span>Architecture & Orchestration</span>
-          </div>
-          <h2 className="text-2xl font-bold text-white">Full-Stack Interdisciplinary Workflow</h2>
-          <p className="text-sm text-slate-400 mt-2">
-            Built as a robust multi-service monorepo isolating compute-heavy AI/physics inference from API persistence and responsive frontend interaction.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="p-5 rounded-2xl bg-solar-navy-deep border border-solar-navy-border space-y-3">
-            <div className="w-9 h-9 rounded-xl bg-solar-teal/20 text-solar-teal flex items-center justify-center font-bold text-sm">
-              1
-            </div>
-            <h3 className="font-bold text-white text-base">Web Client (React & Vite)</h3>
-            <p className="text-xs text-slate-400 leading-relaxed">
-              Provides bilingual responsive interface (Arabic & English), Recharts analytics, physics simulations, and inspection uploads.
-            </p>
-            <div className="pt-2 text-[11px] text-solar-teal font-mono">apps/web (Port 5173)</div>
-          </div>
-
-          <div className="p-5 rounded-2xl bg-solar-navy-deep border border-solar-navy-border space-y-3">
-            <div className="w-9 h-9 rounded-xl bg-solar-amber/20 text-solar-amber flex items-center justify-center font-bold text-sm">
-              2
-            </div>
-            <h3 className="font-bold text-white text-base">Node.js API (Express & Prisma)</h3>
-            <p className="text-xs text-slate-400 leading-relaxed">
-              Orchestrates JWT authentication, asset CRUD for sites and panels, inspection persistence, and proxies AI requests.
-            </p>
-            <div className="pt-2 text-[11px] text-solar-amber font-mono">apps/api (Port 4000)</div>
-          </div>
-
-          <div className="p-5 rounded-2xl bg-solar-navy-deep border border-solar-navy-border space-y-3">
-            <div className="w-9 h-9 rounded-xl bg-cyan-500/20 text-cyan-400 flex items-center justify-center font-bold text-sm">
-              3
-            </div>
-            <h3 className="font-bold text-white text-base">Python Service (FastAPI & Torch)</h3>
-            <p className="text-xs text-slate-400 leading-relaxed">
-              Executes MobileNetV3-Small (ONNX) inference or a transparent mock demo, first-principles PV equations, and NOCT thermal calculations.
-            </p>
-            <div className="pt-2 text-[11px] text-cyan-400 font-mono">services/ai-physics (Port 8000)</div>
-          </div>
-        </div>
-      </section>
-
       {/* Physics Spotlight */}
       <section className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
         <div className="space-y-4">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/10 text-cyan-400 text-xs font-semibold">
             <Calculator className="w-3.5 h-3.5" />
-            <span>First-Principles Photovoltaics</span>
+            <span>Physics, applied to a bill</span>
           </div>
           <h2 className="text-3xl font-bold text-white tracking-tight">
-            Physics-Informed Modeling, Not Just Pixel Predictions
+            Why a photo alone isn&apos;t enough
           </h2>
           <p className="text-sm text-slate-300 leading-relaxed">
-            Image classification detects surface defects, but physical sensors dictate actual electrical output.
-            SolarMind AI couples visual classification with rigorous PV energy balances and thermal losses.
+            A label is not a decision. SolarMind puts the label next to the electrical reality: what the module
+            should produce at the irradiance and temperature it is actually running at, what it produced, and
+            what the gap is worth. The physics is the same NOCT model your engineers already use; what is new
+            is that it ends in a currency, not a percentage.
           </p>
           <ul className="space-y-2 text-xs text-slate-400">
             <li className="flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 text-solar-teal" />
-              <span>Electrical output calculated directly from operating voltage and current (P = V × I).</span>
+              <span>Output from the readings that were actually submitted (P = V × I).</span>
             </li>
             <li className="flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 text-solar-teal" />
-              <span>Solar radiant power quantified via plane-of-array irradiance and aperture area (P_in = G × A).</span>
+              <span>Incident power from plane-of-array irradiance and aperture area (P_in = G × A).</span>
             </li>
             <li className="flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 text-solar-teal" />
-              <span>Cell thermal derating via Nominal Operating Cell Temperature (NOCT) model.</span>
+              <span>Cell temperature and thermal derating from the NOCT model.</span>
             </li>
             <li className="flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 text-solar-teal" />
-              <span>Shockley-Queisser physical sanity validation flags uncalibrated or impossible sensors.</span>
+              <span>Sanity checks that flag uncalibrated or impossible sensor values instead of reporting them.</span>
             </li>
           </ul>
           <div className="pt-2">
             <Link
-              to="/physics"
+              to="/cleaning"
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-solar-teal text-white text-xs font-bold shadow-glow"
             >
-              <span>Open Interactive PV Calculator</span>
+              <span>Open the cleaning decision</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
@@ -239,25 +261,81 @@ export const LandingPage: React.FC = () => {
         {/* Visual Formula Card */}
         <div className="glass-panel rounded-2xl p-6 border border-solar-navy-border space-y-4 font-mono text-xs">
           <div className="flex items-center justify-between pb-3 border-b border-solar-navy-border">
-            <span className="text-solar-teal font-bold"># Photovoltaic Formulation Matrix</span>
-            <span className="text-slate-400 text-[10px]">SI Units Standard</span>
+            <span className="text-solar-teal font-bold"># Photovoltaic formulation</span>
+            <span className="text-slate-400 text-[10px]">SI units</span>
           </div>
           <div className="p-3 rounded-lg bg-solar-navy-deep border border-solar-navy-border/60">
-            <p className="text-slate-400 text-[11px]">// 1. Electrical Power Generation</p>
+            <p className="text-slate-400 text-[11px]">// 1. Electrical power</p>
             <p className="text-white text-sm font-semibold mt-1">P_out = V [Volts] × I [Amperes]</p>
           </div>
           <div className="p-3 rounded-lg bg-solar-navy-deep border border-solar-navy-border/60">
-            <p className="text-slate-400 text-[11px]">// 2. Incident Solar Radiant Power</p>
+            <p className="text-slate-400 text-[11px]">// 2. Incident solar power</p>
             <p className="text-white text-sm font-semibold mt-1">P_in = G [W/m²] × A [m²]</p>
           </div>
           <div className="p-3 rounded-lg bg-solar-navy-deep border border-solar-navy-border/60">
-            <p className="text-slate-400 text-[11px]">// 3. Optical-to-Electrical Conversion Efficiency</p>
+            <p className="text-slate-400 text-[11px]">// 3. Conversion efficiency</p>
             <p className="text-solar-teal text-sm font-semibold mt-1">η = (P_out / P_in) × 100%</p>
           </div>
           <div className="p-3 rounded-lg bg-solar-navy-deep border border-solar-navy-border/60">
-            <p className="text-slate-400 text-[11px]">// 4. Cell Temperature Estimation (NOCT)</p>
+            <p className="text-slate-400 text-[11px]">// 4. Cell temperature (NOCT)</p>
             <p className="text-amber-400 text-sm font-semibold mt-1">T_cell = T_amb + ((NOCT - 20) / 800) × G</p>
           </div>
+        </div>
+      </section>
+
+      {/* Where this stands */}
+      <section className="glass-panel rounded-3xl p-8 sm:p-10 border border-solar-navy-border space-y-6">
+        <div className="max-w-3xl space-y-3">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-solar-amber/10 text-solar-amber text-xs font-semibold">
+            <Wrench className="w-3.5 h-3.5" />
+            <span>Where this stands</span>
+          </div>
+          <h2 className="text-2xl font-bold text-white">A working product, before its first customer site</h2>
+          <p className="text-sm text-slate-300 leading-relaxed">
+            Live demo, a real classifier, a real database, work orders and PDF reports. It has not yet run on a
+            customer&apos;s site: every published number comes from public photographs of panels. One month on
+            one site is the next step, and the first pilot&apos;s numbers get published, good or bad.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
+          <div className="p-4 rounded-2xl bg-solar-navy-deep border border-solar-navy-border">
+            <p className="text-xl font-bold text-solar-teal">80.8%</p>
+            <p className="text-[11px] text-slate-400 mt-1">99 held-out images, same data family</p>
+          </div>
+          <div className="p-4 rounded-2xl bg-solar-navy-deep border border-solar-navy-border">
+            <p className="text-xl font-bold text-white">74.4%</p>
+            <p className="text-[11px] text-slate-400 mt-1">117 images from a source never seen in training</p>
+          </div>
+          <div className="p-4 rounded-2xl bg-solar-navy-deep border border-solar-navy-border">
+            <p className="text-xl font-bold text-solar-amber">91.1%</p>
+            <p className="text-[11px] text-slate-400 mt-1">45 real photos of clean installations, read clean</p>
+          </div>
+        </div>
+
+        <p className="text-[11px] text-slate-400 leading-relaxed">
+          Decision support, not an electrical diagnostic and not a certification. Per-class results and the
+          method are on the{' '}
+          <Link to="/models" className="text-solar-teal hover:underline">
+            model evaluation
+          </Link>{' '}
+          page.
+        </p>
+      </section>
+
+      {/* Who it is for */}
+      <section className="space-y-6">
+        <div className="flex items-center gap-2">
+          <Users className="w-5 h-5 text-solar-teal" />
+          <h2 className="text-2xl font-bold text-white tracking-tight">Who it is for</h2>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {audience.map(item => (
+            <div key={item.title} className="glass-panel rounded-2xl p-5 border border-solar-navy-border/80">
+              <h3 className="text-sm font-bold text-white">{item.title}</h3>
+              <p className="text-xs text-slate-400 mt-1.5 leading-relaxed">{item.body}</p>
+            </div>
+          ))}
         </div>
       </section>
     </div>
