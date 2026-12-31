@@ -2,6 +2,7 @@ import request from 'supertest';
 import { createApp } from './app';
 import { prisma } from './lib/prisma';
 import { resetAllRateLimits } from './middleware/rateLimit';
+import { signAccessToken } from './middleware/auth';
 
 /**
  * Human review of model predictions.
@@ -63,8 +64,9 @@ const seedInspection = async (orgId: string, userId: string, code: string) => {
     data: {
       panelId: panel.id,
       orgId,
-      inspectorId: userId,
+      userId,
       imagePath: `inspection-${code}.jpg`,
+      originalFilename: `${code}.jpg`,
       inspectionDate: new Date('2026-12-30T08:00:00.000Z'),
     },
   });
@@ -99,10 +101,24 @@ beforeAll(async () => {
 
   ownerA = await signUp('review.owner.a@test.local', 'Owner A', 'Alpha O&M');
   ownerB = await signUp('review.owner.b@test.local', 'Owner B', 'Beta O&M');
-  viewerA = await signUp('review.viewer.a@test.local', 'Viewer A');
-  await prisma.membership.create({
-    data: { userId: viewerA.userId, orgId: ownerA.orgId, role: 'VIEWER' },
+  // A viewer cannot register into someone else's company, so the account is created
+  // directly with a membership in Alpha. Only the role matters for this suite.
+  const viewer = await prisma.user.create({
+    data: {
+      name: 'Viewer A',
+      email: 'review.viewer.a@test.local',
+      passwordHash: 'not-used-in-this-suite',
+      role: 'VIEWER',
+    },
   });
+  await prisma.membership.create({
+    data: { userId: viewer.id, orgId: ownerA.orgId, role: 'VIEWER' },
+  });
+  viewerA = {
+    token: signAccessToken({ id: viewer.id, email: viewer.email, role: viewer.role }),
+    userId: viewer.id,
+    orgId: ownerA.orgId,
+  };
 
   inspectionAId = await seedInspection(ownerA.orgId, ownerA.userId, 'ALPHA-01');
   inspectionBId = await seedInspection(ownerB.orgId, ownerB.userId, 'BETA-01');
